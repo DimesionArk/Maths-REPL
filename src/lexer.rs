@@ -1,3 +1,5 @@
+use std::str::Chars;
+
 enum OperationToken {
 	Add,
 	Sub,
@@ -38,26 +40,27 @@ enum SyntaxToken {
 }
 
 enum Token {
-	Operation(OperationTokens),
+	Operation(OperationToken),
 	Value(ValueToken),
 	Syntax(SyntaxToken),
 }
 
+#[derive(Debug)]
 struct Buffer<'a> {
 	input: Chars<'a>,
 	peeked: Option<char>
 }
 
-impl<'a> From<'a> for Buffer<'a> {
+impl<'a> From<&'a str> for Buffer<'a> {
 	fn from(value: &'a str) -> Self {
 		Self {
-			input: Value.Chars(),
+			input: value.chars(),
 			peeked: None,
 		}
 	}
 }
 
-impl Iterator for Buffer {
+impl Iterator for Buffer<'_> {
 	type Item = char;
 
 	#[inline]
@@ -74,12 +77,12 @@ impl Buffer<'_> {
 	#[inline]
 	fn peek(&mut self) -> Option<&<Self as Iterator>::Item> {
 		if let None = self.peeked {
-			self.peeked = self.read();
+			self.peeked = self.next();
 		}
 		self.peeked.as_ref()
 	}
 } 
 
-struct Lexer {
-	input: String
+struct Lexer<'a> {
+	input: Buffer<'a>
 }
