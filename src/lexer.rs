@@ -1,7 +1,5 @@
 use std::str::Chars;
 
-use crate::lexer::{LexingError::UnexpectedChar, ValueToken::Reference};
-
 enum OperationToken {
 	Add,
 	Sub,
