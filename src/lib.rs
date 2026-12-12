@@ -1,0 +1,101 @@
+mod parser;
+mod lexer;
+
+use crate::lexer::Lexer;
+use crate::parser::Parser;
+
+use std::fmt::Display;
+
+pub use crate::parser::Expr;
+pub use crate::lexer::Token;
+
+#[derive(Debug)]
+#[must_use]
+pub enum Error {
+	UnexpectedChar(char),
+	MultipleDecimalPlaces,
+	Unfinshed,
+	UnexpectedExpr(Expr),
+	UnmatchedBracket,
+	UnunifiedEquation,
+	MissingToken(Token),
+	ExpectedMoreTokens,
+	MissingExpression,
+	UnexpectedToken(Token),
+	UnvaiableOperatorDoubleUp(Token, Token),
+	UndefinedBase,
+	SyntaxError,
+	UnexpectedIdentifier(Token),
+	WrongNumberOfParams(usize, usize),
+}
+
+impl Display for Error {
+	fn fmt(&self, fmt: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+		match self {
+			Error::UnexpectedChar(value) => write!(fmt, "Syntax Error: unexpected character found: {value}"),
+			Error::MultipleDecimalPlaces => write!(fmt, "Syntax Error: multiple decimal places found"),
+			Error::Unfinshed => write!(fmt, "Unfinshed"),
+			Error::UnexpectedExpr(expr) => write!(fmt, "Unexpected Expression: {expr:?}"),
+			Error::UnmatchedBracket => write!(fmt, "Unmatched Bracket"),
+			Error::UnunifiedEquation => write!(fmt, "Syntax Error: found more than one equation"),
+			Error::MissingToken(expected) => write!(fmt, "Syntax Error: was looking for {expected:?}, and could not find it"),
+			Error::ExpectedMoreTokens => write!(fmt, "Expected more Tokens, and none were found"),
+			Error::MissingExpression => write!(fmt, "Expression was unable to be found when one was expected"),
+			Error::UnexpectedToken(token) => write!(fmt, "Syntax Error: an unexpected token, {token:?} was found"),
+			Error::UnvaiableOperatorDoubleUp(op1, op2) => write!(fmt, "SyntaxError: found {op1:?} and {op2:?} together, they are incompatable"),
+			Error::UndefinedBase => write!(fmt, "Syntax Error: Base for `Root` or `Log` is missing"),
+			Error::SyntaxError => write!(fmt, "Syntax Error"),
+			Error::UnexpectedIdentifier(ident) => write!(fmt, "{ident:?} is not defined in scope"),
+			Error::WrongNumberOfParams(expected, found) => write!(fmt, "Expected {expected} parameters, found {found}"),
+		}
+	}
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct Function {
+	name: String,
+	params: Vec<String>,
+	equation: Expr,
+}
+
+#[derive(Debug)]
+pub struct Interface {
+	functions: Vec<Function>,
+	variables: Vec<(String, parser::Expr)>,
+	_ans: parser::Expr,
+}
+
+impl Interface {
+	pub fn new() -> Self {
+		Interface { functions: Vec::new(), variables: Vec::new(), _ans: Expr::ImaginaryNumber }
+	}
+
+	pub fn parse(&mut self, equation: &str) -> Result<parser::Expr, Error>{
+		let tokens: Vec<Token> = self.tokenise(equation)?;
+		let mut parser: Parser = Parser::new(tokens);
+		parser.parse()
+	}
+
+	pub fn tokenise(&mut self, equation: &str) -> Result<Vec<lexer::Token>, Error> {
+		let mut lexer: Lexer = Lexer::new(equation, &self.functions);
+		Ok(lexer.tokenise()?.clone())
+	}
+
+	pub fn add_function(&mut self, name: String, params: Vec<String>, equation: Expr) {
+		self.functions.push(
+			Function { name, params, equation }
+		);
+	}
+
+	pub fn get_functions(&self) -> &Vec<Function> {
+		&self.functions
+	}
+
+	pub fn add_variable(&mut self, name: String, expr: Expr) {
+		self.variables.push((name, expr));
+	}
+
+	pub fn get_variables(&self) -> &Vec<(String, parser::Expr)> {
+		&self.variables.as_ref()
+	}
+}

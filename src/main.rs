@@ -1,6 +1,9 @@
-mod lexer;
-mod parser;
+use maths_REPL::{self, Interface};
 
 fn main() {
-	println!("Hello, world!");
+	let equation: &str = "9a + log_2(4)";
+	let mut interface = Interface::new();
+	let tokens = interface.tokenise(equation);
+
+	println!("{tokens:?}");
 }
