@@ -1,15 +1,20 @@
+use crate::Interface;
+use crate::parser::Expr;
 use super::Token::*;
 use super::*;
+
+// no need to check combinations of tokens, as the code is such that each
+// token gathering is independent.
 
 #[test]
 fn idividual_token_test() {
 	let items: &str = "+-*/!^,=<>_(){}[]|";
 	let funcs: Vec<Function> = Vec::new();
 	let mut lexer: Lexer = Lexer::new(items, &funcs);
-	let tokens: &Vec<Token> = lexer.tokenise().unwrap();
+	let tokens: Vec<Token> = lexer.tokenise().unwrap();
 
 	assert_eq!(
-		tokens.clone(),
+		tokens,
 		vec![
 			Add,
 			Sub,
@@ -85,10 +90,39 @@ fn predefined_func_var_test() {
 	);
 }
 
-// #[test]
-// fn custom_func_test() {
-// 	todo!("create test for custom functions")
-// }
+#[test]
+fn custom_func_test() {
+	let mut interface: Interface = Interface::new();
+	interface.add_function(
+			"".to_string(),
+			vec!["x".to_string()],
+			Expr::ImaginaryNumber, 	
+		);
+	for letter in ('A'..='Z').chain('a'..'e').chain('f'..'i').chain('j'..'z') {
+		let name: String = letter.to_string();
+		interface.functions[0].name = name.clone();
+		let tokens: Vec<Token> = interface.tokenise(&name).unwrap();
+
+		assert_eq!(
+			tokens,
+			vec![
+				FuncRef(interface.get_functions()[0].clone()),	
+			],
+		);
+
+		let name: String = format!("{name}b");
+		interface.functions[0].name = name.clone();
+		let tokens: Vec<Token> = interface.tokenise(&name).unwrap();
+
+		assert_eq!(
+			tokens,
+			vec![
+				FuncRef(interface.get_functions()[0].clone()),
+			],
+		);
+	}
+	
+}
 
 #[test]
 fn custom_var_test() {
@@ -114,4 +148,26 @@ fn custom_var_test() {
 
 		assert_eq!(lexer.tokens.clone(), vec![VarRef(var.clone())])
 	}
+}
+
+#[test]
+fn unexpected_char() {
+	let item: String = ";".to_string();
+	let funcs: Vec<Function> = Vec::new();
+	let mut lexer: Lexer = Lexer::new(&item, &funcs);
+
+	let error: Error = lexer.tokenise().unwrap_err();
+
+	assert_eq!(error, Error::UnexpectedChar(';'));
+}
+
+#[test]
+fn multiple_decimal_places() {
+	let item: String = "3.1.4".to_string();
+	let funcs: Vec<Function> = Vec::new();
+	let mut lexer: Lexer = Lexer::new(&item, &funcs);
+
+	let error: Error = lexer.tokenise().unwrap_err();
+
+	assert_eq!(error, Error::MultipleDecimalPlaces);
 }

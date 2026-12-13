@@ -1,11 +1,11 @@
 //! # Parser
+//!
+//! 'parser' is a module to be used after the lexer has tokenised an eqution,
+//! so order can be added.
 //! 
-//! 'parser' is a module to be used after the lexer has tokenised the eqution,
-//! so that order can be added.
-//! 
-//! Anything (touched)
+//!
 //! # Grammar
-//! ```
+//! ```text
 //! Expr -> Term
 //! Term -> Factor ['+','-'] Term | Factor
 //! Factor -> Unary ['*', '/'] Factor| Value Function | Unary
@@ -15,8 +15,12 @@
 //! Value -> Literal | VarRef | Constant
 //! ```
 
+#[cfg(test)]
+#[path = "Tests/parser_unit_tests.rs"]
+mod paser_unit_tests;
+
+use super::{Error, Function};
 use crate::lexer::Token;
-use super::{Function, Error};
 
 #[derive(Debug, Clone, PartialEq)]
 pub enum Expr {
@@ -35,6 +39,7 @@ pub enum Expr {
 	ATangent(Box<Self>),
 	Log(Box<Self>, Box<Self>),
 	Abs(Box<Self>),
+	Factorial(Box<Expr>),
 	FuncCall(String, Vec<Expr>),
 	Primary(Box<Self>),
 	Literal(f64),
@@ -46,41 +51,34 @@ pub enum Expr {
 
 #[derive(Debug, Clone)]
 pub struct Parser {
-    tokens: Vec<Token>,
+	tokens: Vec<Token>,
 	exprs: Vec<Expr>,
 	local: usize,
 }
 
 impl Parser {
 	pub fn new(tokens: Vec<Token>) -> Self {
-	    Parser { 
-			tokens: tokens, 
+		Parser {
+			tokens,
 			exprs: Vec::new(),
 			local: 0,
 		}
 	}
 
-	pub fn parse(&mut self) -> Result<Expr, Error>  {
-		let expr: Expr = self.parse_independent()?;
-		self.exprs.push(expr);
-		while self.local < self.tokens.len() { 
-			let expr: Expr = self.parse_rhs()?;
-			self.exprs.push(expr);
-		}
-		if self.exprs.len() == 1 {
-			// ^^ Checked it will not be null there
-			unsafe {
-				Ok(self.exprs.pop().unwrap_unchecked())
-			}
-		} else {
+	pub fn parse(&mut self) -> Result<Expr, Error> {
+		let expr: Expr = self._parse()?;
+
+		if self.local < self.tokens.len() {
 			return Err(Error::UnunifiedEquation);
-		}	
+		}
+
+		Ok(expr)
 	}
 
 	fn _parse(&mut self) -> Result<Expr, Error> {
 		let initial: Expr = self.parse_independent()?;
 		if let None = self.peek() {
-			return Ok(initial);	
+			return Ok(initial);
 		};
 
 		self.exprs.push(initial);
@@ -93,25 +91,14 @@ impl Parser {
 		};
 
 		let expr: Expr = match token {
-			Token::Literal(value) => Expr::Literal(*value), 
+			Token::Literal(value) => Expr::Literal(*value),
 			Token::VarRef(value) => Expr::VarRef(value.clone()),
 			Token::Pi => Expr::Pi,
 			Token::EulersNumber => Expr::EulersNumber,
 			Token::ImaginaryNumber => Expr::ImaginaryNumber,
 			Token::LBrace => return self.parse_primary(),
-			Token::RBrace => {
-				self.local -= 1;
-				if self.tokens.len() != 1 {
-					return Err(Error::UnunifiedEquation);
-				}
-
-				let Some(expr) = self.exprs.pop() else {
-					return Err(Error::MissingExpression);
-				};
-				return Ok(expr);
-			},
 			Token::Sub => self.parse_unary()?,
-			_ => { 
+			_ => {
 				if token.is_a_fuction() {
 					return self.parse_function();
 				}
@@ -130,32 +117,30 @@ impl Parser {
 
 		match next {
 			Token::Add | Token::Sub => self.parse_term_rhs(),
-			Token::Mul | Token::Div | Token::LBrace => self.parse_factor_rhs(),
+			Token::Mul | Token::Div | Token::LBrace | Token::VarRef(_) => self.parse_factor_rhs(),
 			Token::Exponent => self.parse_exponent_rhs(),
 			_ => {
 				if next.is_a_fuction() {
-					return self.parse_term_rhs()
+					return self.parse_term_rhs();
 				}
 				return Err(Error::UnexpectedToken(next.clone()));
-			}
+			},
 		}
 	}
 
 	fn parse_term_rhs(&mut self) -> Result<Expr, Error> {
-
 		let mut operator_token: Token;
 		// Only called when the next token is a + or -
 		unsafe {
 			operator_token = self.next_token().unwrap_unchecked().clone();
 		}
-		
+
 		loop {
 			let Some(next) = self.peek() else {
-				return Err(Error::ExpectedMoreTokens
-);
+				return Err(Error::ExpectedMoreTokens);
 			};
-			
-			if *next == Token::Add{
+
+			if *next == Token::Add {
 				self.local += 1;
 				continue;
 			} else if *next == Token::Sub {
@@ -165,34 +150,29 @@ impl Parser {
 					Token::Sub => Token::Add,
 					_ => unreachable!(),
 				};
-			} else if let Token::Mul | Token::Sub | Token::Exponent = next {
-				return Err(Error::UnvaiableOperatorDoubleUp(operator_token, next.clone()));
+			} else if let Token::Mul | Token::Div | Token::Exponent = next {
+				return Err(Error::UnvaiableOperatorDoubleUp(
+					operator_token,
+					next.clone(),
+				));
 			} else {
 				break;
 			}
 		}
 
-		let expr: Expr = self.parse_independent()?;
-
-		let continued: bool;
-		let rhs: Expr;
+		let mut continued: bool = false;
+		let mut rhs: Expr = self.parse_independent()?;
 		if let Some(next) = self.peek() {
-			rhs = match next {
-				Token::Add | Token::Sub => {
+			match next {
+				Token::Add | Token::Sub | Token::Comma | Token::LBrace | Token::RBrace => {
 					continued = true;
-					expr
-				}
-				_ => {
-					continued = false;
-					self.exprs.push(expr);
-					self.parse_rhs()?
 				},
-			};	
-		} else {
-			continued = false;
-			rhs = expr;
+				_ => {
+					self.exprs.push(rhs);
+					rhs = self.parse_rhs()?;
+				},
+			};
 		}
-
 
 		let lhs: Expr;
 		// function called only when there is an expression on the stack
@@ -207,7 +187,7 @@ impl Parser {
 
 		if continued {
 			self.exprs.push(expr);
-			return self.parse_term_rhs();
+			return self.parse_rhs();
 		}
 		Ok(expr)
 	}
@@ -228,32 +208,35 @@ impl Parser {
 		};
 
 		if let Token::Add | Token::Mul | Token::Div | Token::Exponent = next {
-			return Err(Error::UnvaiableOperatorDoubleUp(operator_token, next.clone()));
+			return Err(Error::UnvaiableOperatorDoubleUp(
+				operator_token,
+				next.clone(),
+			));
 		}
 
-		let expr: Expr = self.parse_independent()?;
-		
-		let mut  continued: bool = false;
-		let rhs: Expr;
+		let mut continued: bool = false;
+		let mut rhs: Expr = self.parse_independent()?;
 		if let Some(next) = self.peek() {
-			rhs = match next {
-				Token::Add | Token::Sub | Token::Mul | Token::Div | Token::LBrace => {
+			match next {
+				Token::Add
+				| Token::Sub
+				| Token::Mul
+				| Token::Div
+				| Token::Comma
+				| Token::LBrace
+				| Token::RBrace => {
 					continued = true;
-					expr
-				}
+				},
 				_ => {
 					if next.is_a_fuction() {
-						expr
+						continued = true;
 					} else {
-						self.exprs.push(expr);
-						self.parse_rhs()?
+						self.exprs.push(rhs);
+						rhs = self.parse_rhs()?;
 					}
 				},
 			};
-		} else {
-			rhs = expr;
-		};
-		
+		}
 
 		let lhs: Expr;
 		// function called only when there is an expression on the stack
@@ -261,15 +244,17 @@ impl Parser {
 			lhs = self.exprs.pop().unwrap_unchecked();
 		};
 		let expr: Expr = match operator_token {
-			Token::Mul | Token::RBrace => Expr::Mul(Box::new(lhs), Box::new(rhs)),
+			Token::Mul | Token::LBrace | Token::VarRef(_) => {
+				Expr::Mul(Box::new(lhs), Box::new(rhs))
+			},
 			Token::Sub => Expr::Sub(Box::new(lhs), Box::new(rhs)),
 			_ => {
 				if operator_token.is_a_fuction() {
 					Expr::Mul(Box::new(lhs), Box::new(rhs))
 				} else {
-					return Err(Error::UnunifiedEquation)
+					return Err(Error::UnunifiedEquation);
 				}
-			}
+			},
 		};
 
 		if continued {
@@ -277,7 +262,6 @@ impl Parser {
 			return self.parse_rhs();
 		}
 		Ok(expr)
-
 	}
 
 	fn parse_unary(&mut self) -> Result<Expr, Error> {
@@ -296,29 +280,25 @@ impl Parser {
 
 		let mut expr: Expr = self.parse_independent()?;
 
-		let mut  continued: bool = false;
 		if let Some(next) = self.peek() {
 			match next {
-				Token::Add | Token::Sub | Token::Mul | Token::Div => continued = true,
+				Token::Add
+				| Token::Sub
+				| Token::Mul
+				| Token::Div
+				| Token::Comma
+				| Token::LBrace
+				| Token::RBrace => (),
 				_ => {
 					if !next.is_a_fuction() {
 						self.exprs.push(expr);
 						expr = self.parse_rhs()?;
-					} else {
-						continued = true;
-					}
-				}
-			};
+					};
+				},
+			}
 		}
 
-		let expr: Expr = Expr::Unary(Box::new(expr));
-
-		if continued {
-			self.exprs.push(expr);
-			return self.parse_rhs();
-		}
-		Ok(expr)
-
+		Ok(Expr::Unary(Box::new(expr)))
 	}
 
 	fn parse_exponent_rhs(&mut self) -> Result<Expr, Error> {
@@ -327,17 +307,27 @@ impl Parser {
 
 		if let Some(next) = self.peek() {
 			if let Token::Add | Token::Sub | Token::Mul | Token::Div | Token::Exponent = next {
-				return Err(Error::UnvaiableOperatorDoubleUp(Token::Exponent, next.clone()));
+				return Err(Error::UnvaiableOperatorDoubleUp(
+					Token::Exponent,
+					next.clone(),
+				));
 			};
 		} else {
-			return Err(Error::ExpectedMoreTokens);	
+			return Err(Error::ExpectedMoreTokens);
 		};
 
 		let expr: Expr = self.parse_independent()?;
-		let mut continued:bool = false;
+		let mut continued: bool = false;
 		let mut rhs: Expr = expr;
 		if let Some(next) = self.peek() {
-			if let Token::Add | Token::Sub | Token::Mul | Token::Div | Token::LBrace | Token::Comma | Token::RBrace = next  {
+			if let Token::Add
+			| Token::Sub
+			| Token::Mul
+			| Token::Div
+			| Token::Comma
+			| Token::LBrace
+			| Token::RBrace = next
+			{
 				continued = true;
 			} else if next.is_a_fuction() {
 				continued = true;
@@ -347,13 +337,13 @@ impl Parser {
 			}
 		};
 
-		let lhs:Expr;
+		let lhs: Expr;
 		// Function called only after a value has been added to `exprs`
 		unsafe {
 			lhs = self.exprs.pop().unwrap_unchecked();
 		}
 
-		let expr:Expr = Expr::Power(Box::new(lhs), Box::new(rhs));
+		let expr: Expr = Expr::Power(Box::new(lhs), Box::new(rhs));
 		if continued {
 			self.exprs.push(expr);
 			return self.parse_rhs();
@@ -370,15 +360,25 @@ impl Parser {
 
 		let mut base: Result<Expr, Error> = Err(Error::UndefinedBase);
 		if let Token::Logarithm | Token::Root = call {
-			let Some(Token::Underscore) = self.next_token() else {
+			let Some(Token::LCurlyBrace) = self.next_token() else {
+				return Err(Error::MissingToken(Token::LCurlyBrace));
+			};
+
+			if let Some(Token::RCurlyBrace) = self.peek() {
 				return Err(Error::UndefinedBase);
+			}
+
+			let _ = self._parse();
+
+			let Some(Token::RCurlyBrace) = self.next_token() else {
+				return Err(Error::MissingToken(Token::RCurlyBrace));
 			};
 
-			base = self._parse();
-
-			let Some(Token::Underscore) = self.next_token() else {
-				return Err(Error::MissingToken(Token::Underscore));
+			let Some(expr) = self.exprs.pop() else {
+				return Err(Error::MissingExpression);
 			};
+
+			base = Ok(expr);
 		}
 
 		let Some(Token::LBrace) = self.next_token() else {
@@ -391,6 +391,9 @@ impl Parser {
 
 		let expr: Expr = self.parse_independent()?;
 
+		let Some(Token::RBrace) = self.next_token() else {
+			return Err(Error::UnmatchedBracket);
+		};
 
 		Ok(match call {
 			Token::Sine => Expr::Sine(Box::new(expr)),
@@ -399,83 +402,76 @@ impl Parser {
 			Token::Asine => Expr::ASine(Box::new(expr)),
 			Token::Acosine => Expr::ACosine(Box::new(expr)),
 			Token::Atangent => Expr::ATangent(Box::new(expr)),
+			Token::AbsoluteValue => Expr::Abs(Box::new(expr)),
 			Token::Logarithm => Expr::Log(Box::new(base?), Box::new(expr)),
 			Token::NaturalLog => Expr::Log(Box::new(Expr::EulersNumber), Box::new(expr)),
 			Token::Root => Expr::Root(Box::new(base?), Box::new(expr)),
 			Token::Sqrt => Expr::Root(Box::new(Expr::Literal(2.0)), Box::new(expr)),
 			_ => return Err(Error::UnexpectedIdentifier(call.clone())),
 		})
-		
 	}
 
 	fn parse_custom_function(&mut self, func: Function) -> Result<Expr, Error> {
 		let mut params: Vec<Expr> = Vec::new();
-			loop {
-				if let Some(Token::Comma | Token::RBrace) = self.peek() {
-					return Err(Error::MissingExpression);
-				}
-
-				let Err(error) = self._parse() else {
-					unreachable!()
-				};
-
-				match error {
-					Error::UnexpectedToken(Token::Comma) => {
-						let Some(expr) = self.exprs.pop() else {
-							return Err(Error::MissingExpression);
-						};
-						params.push(expr);
-						continue;
-					},
-					Error::UnexpectedToken(Token::RBrace) => {
-						let Some(expr) = self.exprs.pop() else {
-							return Err(Error::MissingExpression);
-						};
-						params.push(expr);
-						break;
-					},
-					_ => return Err(error),
-				}
+		loop {
+			if let Some(Token::Comma | Token::RBrace) = self.peek() {
+				return Err(Error::MissingExpression);
 			}
 
-			if params.len() != func.params.len() {
-				return Err(Error::WrongNumberOfParams(params.len(), func.params.len()));
+			let Err(error) = self._parse() else {
+				if func.params.len() - 1 == params.len() {
+					return Err(Error::MissingToken(Token::RBrace));
+				} else {
+					return Err(Error::MissingToken(Token::Comma));
+				}
+			};
+
+			self.local += 1;
+
+			match error {
+				Error::UnexpectedToken(Token::Comma) => {
+					let Some(expr) = self.exprs.pop() else {
+						return Err(Error::MissingExpression);
+					};
+					params.push(expr);
+					continue;
+				},
+				Error::UnexpectedToken(Token::RBrace) => {
+					let Some(expr) = self.exprs.pop() else {
+						return Err(Error::MissingExpression);
+					};
+					params.push(expr);
+					break;
+				},
+				_ => return Err(error),
 			}
+		}
 
-			return Ok(Expr::FuncCall(func.name, params));
+		if params.len() != func.params.len() {
+			return Err(Error::WrongNumberOfParams(func.params.len(), params.len()));
+		}
 
-			// 'outer: loop {
-			// 	let initial: Expr = self.parse_independent()?;
-			// 	self.exprs.push(initial);
-			// 	loop {
-			// 		let error = match self.parse_rhs() {
-			// 			Ok(expr) => {
-			// 				self.exprs.push(expr);
-			// 				continue;
-			// 			},
-			// 			Err(error) => error,
-			// 		};
-			// 		let Some(expr) = self.exprs.pop() else {
-			// 			return Err(Error::SyntaxError);
-			// 		};
-
-			// 		params.push(expr);
-
-			// 		match error {
-			// 			UnexpectedToken(Token::Comma) => break,
-			// 			UnexpectedToken(Token::RBrace) => break 'outer,
-			// 			_ => return Err(error),
-			// 		}
-			// 	}
-			// }
-			// return Ok(Expr::FuncCall(value, params));
+		return Ok(Expr::FuncCall(func.name, params));
 	}
 
 	fn parse_primary(&mut self) -> Result<Expr, Error> {
 		// Only called when a `LBrace` is peeked
 		self.local += 1;
 
-		let inside: Expr = self._parse()?;
+		if let Some(Token::RBrace) = self.peek() {
+			return Err(Error::MissingExpression);
+		}
+
+		match self._parse() {
+			Err(Error::UnexpectedToken(Token::RBrace)) => (),
+			Ok(_) => return Err(Error::MissingToken(Token::RBrace)),
+			Err(error) => return Err(error),
+		}
+
+		let Some(inside) = self.exprs.pop() else {
+			unreachable!();
+		};
+
 		let Some(Token::RBrace) = self.next_token() else {
 			return Err(Error::UnmatchedBracket);
 		};
@@ -485,11 +481,14 @@ impl Parser {
 		};
 
 		Ok(match next {
-			Token::Literal(value) => Expr::Mul(Box::new(inside), Box::new(Expr::Literal(*value))),
-			Token::VarRef(value) => Expr::Mul(Box::new(inside), Box::new(Expr::VarRef(value.clone()))),
-			Token::Pi => Expr::Mul(Box::new(inside), Box::new(Expr::Pi)),
-			Token::EulersNumber => Expr::Mul(Box::new(inside), Box::new(Expr::EulersNumber)),
-			Token::ImaginaryNumber => Expr::Mul(Box::new(inside), Box::new(Expr::ImaginaryNumber)),
+			Token::Literal(_)
+			| Token::ImaginaryNumber
+			| Token::VarRef(_)
+			| Token::Pi
+			| Token::EulersNumber => {
+				let expr: Expr = self.parse_independent()?;
+				Expr::Mul(Box::new(Expr::Primary(Box::new(inside))), Box::new(expr))
+			},
 			_ => inside,
 		})
 	}
@@ -500,7 +499,7 @@ impl Parser {
 			return None;
 		}
 
-		let token: &Token  = &self.tokens[self.local];
+		let token: &Token = &self.tokens[self.local];
 		self.local += 1;
 		Some(token)
 	}

@@ -1,30 +1,37 @@
 //! # Lexer
-//! 
+//!
 //! The 'lexer' modual takes a string and crates to a set of tokens based on the characters,
 //! for the parser to use.
-//! 
+//!
 //! It should return a vector of `Tokens` but in the case of an error being found will return a `lexerError`.
-//! 
-//! Senarios in which a `LexerError` is returned include:
-//! 
-//! 
+//!
+//! Senarios in which a `LexerError` is returned include: When an unrecognised character is found. When 
+//! multiple '.' are found in one literal.
+//!
 //! # Example
 //! ```
-//! let equation = "9a + 2"
-//! let functions = Vec::new();
+//! # use maths_REPL::{Function, Token::{self, *}, Lexer};
 //! 
-//! // Create with a string slice for the equation and the functions you wish to use. 
-//! let lexer = Lexer::new(equation, functions);
+//! let equation: &str = "9a + 2";
+//! let functions: Vec<Function> = Vec::new();
+//!
+//! // Create with a string slice for the equation and the functions you wish to use.
+//! let mut lexer = Lexer::new(equation, &functions);
 //! // Transelates the string slice into tokens.
-//! let tokens = lexer.tokenise();
-//! 
-//! assert_eq!(tokens, Ok(vec![Literal(9.0), Variable("a"), Add, Literal(2.0)]));
+//! let tokens = lexer.tokenise().unwrap();
+//!
+//! assert_eq!(tokens.clone(), vec![Literal(9.0), VarRef("a".to_string()), Add, Literal(2.0)]);
 //! ```
 
+#[cfg(test)]
+#[path = "Tests/lexer_unit_tests.rs"]
+mod lexer_unit_tests;
+
+use super::{Error, Function};
 use std::str::Chars;
 
-use super::{Function, Error};
 
+/// Holds all the tokens, that the string is being translated to.
 #[derive(Debug, Clone, PartialEq)]
 pub enum Token {
 	Add,
@@ -67,9 +74,19 @@ pub enum Token {
 impl Token {
 	#[inline]
 	pub fn is_a_fuction(&self) -> bool {
-		if let Token::FuncRef(_) | Token::Sine | Token::Cosine | Token::Tangent |
-		 Token::Asine | Token::Acosine | Token::Atangent | Token::Logarithm |
-		  Token::NaturalLog | Token::AbsoluteValue | Token::Root | Token::Sqrt = self {
+		if let Token::FuncRef(_)
+		| Token::Sine
+		| Token::Cosine
+		| Token::Tangent
+		| Token::Asine
+		| Token::Acosine
+		| Token::Atangent
+		| Token::Logarithm
+		| Token::NaturalLog
+		| Token::AbsoluteValue
+		| Token::Root
+		| Token::Sqrt = self
+		{
 			true
 		} else {
 			false
@@ -77,22 +94,12 @@ impl Token {
 	}
 }
 
-// impl Display for Token {
-// 	fn fmt(&self, fmt: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-// 		match self {
-// 			Token::VariableRef(value) => write!(fmt, "{value:?}"),
-// 			Token::FunctionRef(value) => write!(fmt, "{value:?}"),
-// 			Token::Literal(value) => write!(fmt, "{value:?}"),
-// 			_ => write!(fmt, "{self:?}"),
-// 		}
-// 	}
-// }
-
-/// Cycles through a string, allowing one(1) character of look ahead and removes whitespace characters.
+/// Cycles through a string, allowing one(1) character of look ahead
+/// and removes whitespace characters.
 #[derive(Debug, Clone)]
 struct Buffer<'a> {
 	input: Chars<'a>,
-	peeked: Option<char>
+	peeked: Option<char>,
 }
 
 impl<'a> From<&'a str> for Buffer<'a> {
@@ -107,7 +114,7 @@ impl<'a> From<&'a str> for Buffer<'a> {
 impl Iterator for Buffer<'_> {
 	type Item = char;
 
-	/// Returns the next character of the string.
+	/// Returns the next character of the inputed string.
 	/// Will keep looking through the string until a non-whitespace character is found.
 	/// If the `peek()` method has been called it returns that value.
 	#[inline]
@@ -119,25 +126,34 @@ impl Iterator for Buffer<'_> {
 					continue;
 				}
 				return Some(next);
-			},	
+			},
 			_ => self.peeked.take(),
 		}
 	}
-	
 }
 
 impl Buffer<'_> {
 	#[inline]
 	/// Returns the next character of the string,
-	/// but if already called before next will return that value.
+	/// but if method has been called before without read being called,
+	/// `peeked` will still have a value and that will be returned.
 	fn peek(&mut self) -> Option<&<Self as Iterator>::Item> {
 		if let None = self.peeked {
 			self.peeked = self.next();
 		}
 		self.peeked.as_ref()
 	}
-} 
+}
 
+
+/// # Lexer
+/// 
+/// This struct is the facilitator of the tokenising process, it stores the
+/// iterator for the inputed string, a vector for the functions that have been
+/// defined by the user, and a vector to store the tokens translated by the
+/// program.
+/// 
+/// 
 #[derive(Debug, Clone)]
 pub struct Lexer<'a> {
 	input: Buffer<'a>,
@@ -147,83 +163,111 @@ pub struct Lexer<'a> {
 
 impl<'a> Lexer<'a> {
 	pub fn new(value: &'a str, functions: &'a Vec<Function>) -> Self {
-		Lexer { input: Buffer::from(value), functions: functions, tokens: Vec::new() }
+		Lexer {
+			input: Buffer::from(value),
+			functions,
+			tokens: Vec::new(),
+		}
 	}
-	
+
 	/// Turns the stored String into a set of tokens for parsing,
 	/// through matching the charaters with possible senarios.
-	/// 
+	///
 	/// # Example
-	/// ```
-	/// let equation = "1 + 1";
-	/// let functions = Vec::new();
-	/// let lexer = Lexer::new(equation, functions);
+	/// ``` 
+	/// # use maths_REPL::{Function, Token, Lexer} ;
 	/// 
+	/// // Setup
+	/// let equation: &str = "1 + 1";
+	/// let functions: Vec<Function> = Vec::new();
+	/// let mut lexer = Lexer::new(&equation, &functions);
+	///
 	/// lexer.tokenise();
-	/// 
-	/// assert_eq!(lexer.tokens, vec![Ok(Token::Literal(1.0)), Ok(Token::Add), Ok(Token::Literal(1.0))]);
+	///
+	/// assert_eq!(lexer.tokens, vec![Token::Literal(1.0), Token::Add, Token::Literal(1.0)]);
 	/// ```
-	/// 
+	///
 	/// Turns the characters from the sting slice (`"1+1"`) into tokens `Literal(1.0)`, `Add`.
 	/// 
-	pub fn tokenise(&mut self) -> Result<&Vec<Token>, Error>{
+	/// The tokenising of a string is done through matching of characters,
+	/// for most viable characters this can be an immediate translation.
+	/// For alphanumeric characters though it calls the appropriate method.
+	/// Numbers or '.' will call the `lex_literal()` method.
+	/// Letters will call the `lex_alphabetic_token()` method
+	///
+	pub fn tokenise(&mut self) -> Result<Vec<Token>, Error> {
 		loop {
-			let token: Result<Token, Error>;
+			let token: Token;
 			let Some(next): Option<&char> = self.input.peek() else {
 				break;
 			};
 			token = match next {
-				'+' => Ok(Token::Add),
-				'-' => Ok(Token::Sub),
-				'*' => Ok(Token::Mul),
-				'/' => Ok(Token::Div),
-				'!' => Ok(Token::Factorial),
-				'^' => Ok(Token::Exponent),
-				'e' => Ok(Token::EulersNumber),
+				'+' => Token::Add,
+				'-' => Token::Sub,
+				'*' => Token::Mul,
+				'/' => Token::Div,
+				'!' => Token::Factorial,
+				'^' => Token::Exponent,
 				'0'..='9' | '.' => {
 					let Err(err) = self.lex_literal() else {
 						continue;
 					};
-					Err(err)
+					return Err(err);
 				},
-				',' => Ok(Token::Comma),
-				'=' => Ok(Token::Equals),
-				'<' => Ok(Token::LessThan),
-				'>' => Ok(Token::GreaterThan),
-				'_' => Ok(Token::Underscore),
-				'(' => Ok(Token::LBrace),
-				')' => Ok(Token::RBrace),
-				'{' => Ok(Token::LCurlyBrace),
-				'}' => Ok(Token::RCurlyBrace),
-				'[' => Ok(Token::LSquareBrace),
-				']' => Ok(Token::RSquareBrace),
-				'|' => Ok(Token::Pipe),
+				',' => Token::Comma,
+				'=' => Token::Equals,
+				'<' => Token::LessThan,
+				'>' => Token::GreaterThan,
+				'_' => Token::Underscore,
+				'(' => Token::LBrace,
+				')' => Token::RBrace,
+				'{' => Token::LCurlyBrace,
+				'}' => Token::RCurlyBrace,
+				'[' => Token::LSquareBrace,
+				']' => Token::RSquareBrace,
+				'|' => Token::Pipe,
 				'A'..='Z' | 'a'..='z' => {
 					self.lex_alphabetic_token();
 					continue;
 				},
-				_ => Err(Error::UnexpectedChar(*next)),
+				_ => return Err(Error::UnexpectedChar(*next)),
 			};
-			self.tokens.push(token?);
+
+			self.tokens.push(token);
 			let _ = self.input.next();
 		}
-		Ok(&self.tokens)
+		Ok(self.tokens.clone())
 	}
 
-	/// Looks at all alphanumeric characters following an alphabetic character and determins what it is representing. 
+	/// Looks at all alphanumeric characters following an alphabetic character and determins what it is representing.
 	/// Possible options are `VariableRef`, `FunctionCall`, a constant or a standard mathimatical function.
-	/// 
+	///
 	///  # Example
 	/// ```
-	/// let equation = "ln(4)";
-	/// let functions = Vec::new();
-	/// let lexer = Lexer::new(equation, functions);
-	/// lexer.tokenise();
+	/// # use maths_REPL::{Function, Token, Lexer};
 	/// 
-	/// assert_eq!(lexer.tokens, vec![Ok(Token::NaturalLog), Ok(Token::RBrace), Ok(Token::Literal(4.0)), Ok(Token::LBrace)]);
+	/// // Setup
+	/// let equation: &str = "ln(4)";
+	/// let functions: Vec<Function> = Vec::new();
+	/// let mut lexer: Lexer = Lexer::new(equation, &functions);
+	/// 
+	/// // This will use the `lex_alphabetic_token()` method
+	/// // to translate "ln" to the `NaturalLog` Token
+	/// lexer.tokenise();
+	///
+	/// assert_eq!(lexer.tokens, vec![Token::NaturalLog, Token::LBrace, Token::Literal(4.0), Token::RBrace]);
 	/// ```
 	///  
-	/// This fuction processes `"ln"` to get the `NaturalLog` Token.
+	/// This fuction processes `"ln"` to get the `NaturalLog` Token in the example.
+	/// 
+	///	All other pre-defined functions and constants work in this way — where the
+	/// string of the alphanumeric Characters following the initial letter are copied into a
+	/// string. The String is then matched with the pre-defined functions and constants.
+	/// 
+	/// If the string does not match a pre-defined token then all the custom functions 
+	/// are checked to see if they match, and if none of those fit then the string is
+	/// split into variable definitions; so that each one is a letter that could be
+	/// followed by some numbers.
 	/// 
 	fn lex_alphabetic_token(&mut self) {
 		let mut buf = String::with_capacity(4);
@@ -233,9 +277,13 @@ impl<'a> Lexer<'a> {
 		};
 
 		loop {
-			let Some(next): Option<&char> = self.input.peek() else { break; };
+			let Some(next): Option<&char> = self.input.peek() else {
+				break;
+			};
 
-			if !next.is_alphanumeric() { break; }
+			if !next.is_alphanumeric() {
+				break;
+			}
 
 			buf.push(*next);
 			self.input.next();
@@ -268,7 +316,7 @@ impl<'a> Lexer<'a> {
 
 				let mut iter: Chars<'_> = buf.chars().into_iter();
 				let mut name: String;
-				// Must be a letter, as no value and any other character would be in a seperate branch of the program.
+				// Must be a letter, as that is the condition which calls this method
 				unsafe {
 					name = iter.next().unwrap_unchecked().to_string();
 				};
@@ -288,10 +336,29 @@ impl<'a> Lexer<'a> {
 				return;
 			},
 		});
-
 	}
 
-	fn lex_literal(&mut self) -> Result<(), Error>{
+	/// Called when a numeric character or '.' is found.
+	/// When called continues until all following numeric values have been moved to a seperate string,
+	/// or if a singular '.' is found. If mutiple '.' characters found returns an Error.
+	/// 
+	/// # Example
+	/// ```
+	/// # use maths_REPL::{Function, Token, Lexer};
+	/// 
+	/// // Setup
+	/// let equation: &str = "3.1415";
+	/// let functions: Vec<Function> = Vec::new();
+	/// let mut lexer: Lexer = Lexer::new(equation, &functions);
+	/// 
+	/// // When the character '3' gets matched as a numeral,
+	/// // this calls the `lex_literal()` method,
+	/// // and turns "3.1415" into a `literal` Token.
+	/// lexer.tokenise();
+	/// 
+	/// assert_eq!(lexer.tokens, vec![Token::Literal(3.1415)]);
+	/// ```
+	fn lex_literal(&mut self) -> Result<(), Error> {
 		let mut buf: String = String::with_capacity(15);
 		let mut decimal_place: bool = false;
 		// must be a number or '.'
@@ -301,10 +368,10 @@ impl<'a> Lexer<'a> {
 		if buf == "." {
 			decimal_place = true;
 		}
-		
+
 		loop {
 			let Some(next): Option<&char> = self.input.peek() else {
-				let value:f64;
+				let value: f64;
 				// the only chars added to the string were numbers and '.'
 				unsafe {
 					value = buf.parse::<f64>().unwrap_unchecked();
@@ -323,8 +390,9 @@ impl<'a> Lexer<'a> {
 					self.tokens.push(Token::Literal(value));
 					return Ok(());
 				} else if decimal_place {
-					return Err(Error::MultipleDecimalPlaces)
+					return Err(Error::MultipleDecimalPlaces);
 				}
+				decimal_place = true;
 			}
 
 			buf.push(*next);
