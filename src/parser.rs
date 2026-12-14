@@ -1,10 +1,19 @@
 //! # Parser
 //!
 //! 'parser' is a module to be used after the lexer has tokenised an eqution,
-//! so order can be added.
+//! to turn the unorded tokens into a structured expression tree, which can then be evaluated.
 //!
-//!
+//! The parser is designed to be used with the `Interface` struct, which handles the
+//! lexing and parsing of equations, as well as the storage of values
+//! given to variables and custom functions.
+//! 
+//! 
+//! # Errors
+//! 
+//! 
+//! 
 //! # Grammar
+//! 
 //! ```text
 //! Expr -> Term
 //! Term -> Factor ['+','-'] Term | Factor
@@ -14,14 +23,41 @@
 //! Function -> FuncRef '(' Term ')' | "rt" Term '(' Term ')' | '(' Term ')' | Value
 //! Value -> Literal | VarRef | Constant
 //! ```
+//! 
+//! # Example
+//! 
+//! ```rust
+//! # use maths_REPL::{Parser, Expr, Interface, Token};
+//! 
+//! let mut interface: Interface = Interface::new();
+//! let equation: &str = "3 + 2 * 4";
+//! let tokens: Vec<Token> = interface.tokenise(equation).unwrap();
+//! 
+//! let mut parser: Parser = Parser::new(tokens);
+//! let expr: Expr = parser.parse().unwrap();
+//! 
+//! assert_eq!(
+//! 	expr,
+//! 	Expr::Add(
+//! 		Box::new(Expr::Literal(3.0)),
+//! 		Box::new(Expr::Mul(
+//! 			Box::new(Expr::Literal(2.0)),
+//! 			Box::new(Expr::Literal(4.0))
+//! 		))
+//! 	)
+//! );
+//! ```
 
 #[cfg(test)]
 #[path = "Tests/parser_unit_tests.rs"]
-mod paser_unit_tests;
+mod parser_unit_tests;
 
 use super::{Error, Function};
 use crate::lexer::Token;
 
+/// The `Expr` enum represents the different types of expressions that can be parsed from a mathematical equation.
+/// Each variant corresponds to a specific mathematical operation or value, allowing for the construction of an
+/// Asynchronous Expression Tree (AST) evaluated later to give a result.
 #[derive(Debug, Clone, PartialEq)]
 pub enum Expr {
 	Add(Box<Self>, Box<Self>),
@@ -49,6 +85,14 @@ pub enum Expr {
 	ImaginaryNumber,
 }
 
+
+/// The `parser` Struct is the main struct of the parser module; used to parse
+/// a vector of tokens into an expression tree.
+/// 
+/// This struct takes a vector of tokens, from this the AST is built by going
+/// through each token and using the gammar rules defined in the module
+/// documentation to build a tree that follows Order of Operations.
+///   
 #[derive(Debug, Clone)]
 pub struct Parser {
 	tokens: Vec<Token>,

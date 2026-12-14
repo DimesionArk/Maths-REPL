@@ -151,7 +151,6 @@ impl Buffer<'_> {
 /// defined by the user, and a vector to store the tokens translated by the
 /// program.
 ///
-///
 #[derive(Debug, Clone)]
 pub struct Lexer<'a> {
 	input: Buffer<'a>,
