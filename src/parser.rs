@@ -2,7 +2,7 @@
 //!
 //! 'parser' is a module to be used after the lexer has tokenised an eqution,
 //! so order can be added.
-//! 
+//!
 //!
 //! # Grammar
 //! ```text
@@ -97,7 +97,7 @@ impl Parser {
 			Token::EulersNumber => Expr::EulersNumber,
 			Token::ImaginaryNumber => Expr::ImaginaryNumber,
 			Token::LBrace => return self.parse_primary(),
-			Token::Sub => self.parse_unary()?,
+			Token::Sub => return self.parse_unary(),
 			_ => {
 				if token.is_a_fuction() {
 					return self.parse_function();
@@ -247,7 +247,7 @@ impl Parser {
 			Token::Mul | Token::LBrace | Token::VarRef(_) => {
 				Expr::Mul(Box::new(lhs), Box::new(rhs))
 			},
-			Token::Sub => Expr::Sub(Box::new(lhs), Box::new(rhs)),
+			Token::Div => Expr::Div(Box::new(lhs), Box::new(rhs)),
 			_ => {
 				if operator_token.is_a_fuction() {
 					Expr::Mul(Box::new(lhs), Box::new(rhs))
@@ -306,7 +306,7 @@ impl Parser {
 		self.local += 1;
 
 		if let Some(next) = self.peek() {
-			if let Token::Add | Token::Sub | Token::Mul | Token::Div | Token::Exponent = next {
+			if let Token::Add | Token::Mul | Token::Div | Token::Exponent = next {
 				return Err(Error::UnvaiableOperatorDoubleUp(
 					Token::Exponent,
 					next.clone(),
@@ -395,7 +395,7 @@ impl Parser {
 			return Err(Error::UnmatchedBracket);
 		};
 
-		Ok(match call {
+		let func: Expr = match call {
 			Token::Sine => Expr::Sine(Box::new(expr)),
 			Token::Cosine => Expr::Cosine(Box::new(expr)),
 			Token::Tangent => Expr::Tangent(Box::new(expr)),
@@ -408,6 +408,22 @@ impl Parser {
 			Token::Root => Expr::Root(Box::new(base?), Box::new(expr)),
 			Token::Sqrt => Expr::Root(Box::new(Expr::Literal(2.0)), Box::new(expr)),
 			_ => return Err(Error::UnexpectedIdentifier(call.clone())),
+		};
+
+		let Some(next) = self.peek() else {
+			return Ok(func);
+		};
+
+		Ok(match next {
+			Token::Literal(_)
+			| Token::ImaginaryNumber
+			| Token::VarRef(_)
+			| Token::Pi
+			| Token::EulersNumber => {
+				let expr: Expr = self.parse_independent()?;
+				Expr::Mul(Box::new(func), Box::new(expr))
+			},
+			_ => func,
 		})
 	}
 
@@ -451,7 +467,22 @@ impl Parser {
 			return Err(Error::WrongNumberOfParams(func.params.len(), params.len()));
 		}
 
-		return Ok(Expr::FuncCall(func.name, params));
+		let func: Expr = Expr::FuncCall(func.name, params);
+		let Some(next) = self.next_token() else {
+			return Ok(func);
+		};
+
+		Ok(match next {
+			Token::Literal(_)
+			| Token::ImaginaryNumber
+			| Token::VarRef(_)
+			| Token::Pi
+			| Token::EulersNumber => {
+				let expr: Expr = self.parse_independent()?;
+				Expr::Mul(Box::new(func), Box::new(expr))
+			},
+			_ => func,
+		})
 	}
 
 	fn parse_primary(&mut self) -> Result<Expr, Error> {

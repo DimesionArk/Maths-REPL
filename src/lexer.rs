@@ -5,13 +5,13 @@
 //!
 //! It should return a vector of `Tokens` but in the case of an error being found will return a `lexerError`.
 //!
-//! Senarios in which a `LexerError` is returned include: When an unrecognised character is found. When 
+//! Senarios in which a `LexerError` is returned include: When an unrecognised character is found. When
 //! multiple '.' are found in one literal.
 //!
 //! # Example
 //! ```
 //! # use maths_REPL::{Function, Token::{self, *}, Lexer};
-//! 
+//!
 //! let equation: &str = "9a + 2";
 //! let functions: Vec<Function> = Vec::new();
 //!
@@ -29,7 +29,6 @@ mod lexer_unit_tests;
 
 use super::{Error, Function};
 use std::str::Chars;
-
 
 /// Holds all the tokens, that the string is being translated to.
 #[derive(Debug, Clone, PartialEq)]
@@ -145,15 +144,14 @@ impl Buffer<'_> {
 	}
 }
 
-
 /// # Lexer
-/// 
+///
 /// This struct is the facilitator of the tokenising process, it stores the
 /// iterator for the inputed string, a vector for the functions that have been
 /// defined by the user, and a vector to store the tokens translated by the
 /// program.
-/// 
-/// 
+///
+///
 #[derive(Debug, Clone)]
 pub struct Lexer<'a> {
 	input: Buffer<'a>,
@@ -174,9 +172,9 @@ impl<'a> Lexer<'a> {
 	/// through matching the charaters with possible senarios.
 	///
 	/// # Example
-	/// ``` 
+	/// ```
 	/// # use maths_REPL::{Function, Token, Lexer} ;
-	/// 
+	///
 	/// // Setup
 	/// let equation: &str = "1 + 1";
 	/// let functions: Vec<Function> = Vec::new();
@@ -188,7 +186,7 @@ impl<'a> Lexer<'a> {
 	/// ```
 	///
 	/// Turns the characters from the sting slice (`"1+1"`) into tokens `Literal(1.0)`, `Add`.
-	/// 
+	///
 	/// The tokenising of a string is done through matching of characters,
 	/// for most viable characters this can be an immediate translation.
 	/// For alphanumeric characters though it calls the appropriate method.
@@ -245,12 +243,12 @@ impl<'a> Lexer<'a> {
 	///  # Example
 	/// ```
 	/// # use maths_REPL::{Function, Token, Lexer};
-	/// 
+	///
 	/// // Setup
 	/// let equation: &str = "ln(4)";
 	/// let functions: Vec<Function> = Vec::new();
 	/// let mut lexer: Lexer = Lexer::new(equation, &functions);
-	/// 
+	///
 	/// // This will use the `lex_alphabetic_token()` method
 	/// // to translate "ln" to the `NaturalLog` Token
 	/// lexer.tokenise();
@@ -259,16 +257,16 @@ impl<'a> Lexer<'a> {
 	/// ```
 	///  
 	/// This fuction processes `"ln"` to get the `NaturalLog` Token in the example.
-	/// 
+	///
 	///	All other pre-defined functions and constants work in this way — where the
 	/// string of the alphanumeric Characters following the initial letter are copied into a
 	/// string. The String is then matched with the pre-defined functions and constants.
-	/// 
-	/// If the string does not match a pre-defined token then all the custom functions 
+	///
+	/// If the string does not match a pre-defined token then all the custom functions
 	/// are checked to see if they match, and if none of those fit then the string is
 	/// split into variable definitions; so that each one is a letter that could be
 	/// followed by some numbers.
-	/// 
+	///
 	fn lex_alphabetic_token(&mut self) {
 		let mut buf = String::with_capacity(4);
 		// must be safe as it is a letter
@@ -341,21 +339,21 @@ impl<'a> Lexer<'a> {
 	/// Called when a numeric character or '.' is found.
 	/// When called continues until all following numeric values have been moved to a seperate string,
 	/// or if a singular '.' is found. If mutiple '.' characters found returns an Error.
-	/// 
+	///
 	/// # Example
 	/// ```
 	/// # use maths_REPL::{Function, Token, Lexer};
-	/// 
+	///
 	/// // Setup
 	/// let equation: &str = "3.1415";
 	/// let functions: Vec<Function> = Vec::new();
 	/// let mut lexer: Lexer = Lexer::new(equation, &functions);
-	/// 
+	///
 	/// // When the character '3' gets matched as a numeral,
 	/// // this calls the `lex_literal()` method,
 	/// // and turns "3.1415" into a `literal` Token.
 	/// lexer.tokenise();
-	/// 
+	///
 	/// assert_eq!(lexer.tokens, vec![Token::Literal(3.1415)]);
 	/// ```
 	fn lex_literal(&mut self) -> Result<(), Error> {

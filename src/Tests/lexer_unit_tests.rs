@@ -1,10 +1,10 @@
-use crate::Interface;
-use crate::parser::Expr;
 use super::Token::*;
 use super::*;
+use crate::Interface;
+use crate::parser::Expr;
 
 // no need to check combinations of tokens, as the code is such that each
-// token gathering is independent.
+// token gathering is independent
 
 #[test]
 fn idividual_token_test() {
@@ -93,35 +93,20 @@ fn predefined_func_var_test() {
 #[test]
 fn custom_func_test() {
 	let mut interface: Interface = Interface::new();
-	interface.add_function(
-			"".to_string(),
-			vec!["x".to_string()],
-			Expr::ImaginaryNumber, 	
-		);
+	interface.add_function("".to_string(), vec!["x".to_string()], Expr::ImaginaryNumber);
 	for letter in ('A'..='Z').chain('a'..'e').chain('f'..'i').chain('j'..'z') {
 		let name: String = letter.to_string();
 		interface.functions[0].name = name.clone();
 		let tokens: Vec<Token> = interface.tokenise(&name).unwrap();
 
-		assert_eq!(
-			tokens,
-			vec![
-				FuncRef(interface.get_functions()[0].clone()),	
-			],
-		);
+		assert_eq!(tokens, vec![FuncRef(interface.get_functions()[0].clone()),],);
 
 		let name: String = format!("{name}b");
 		interface.functions[0].name = name.clone();
 		let tokens: Vec<Token> = interface.tokenise(&name).unwrap();
 
-		assert_eq!(
-			tokens,
-			vec![
-				FuncRef(interface.get_functions()[0].clone()),
-			],
-		);
+		assert_eq!(tokens, vec![FuncRef(interface.get_functions()[0].clone()),],);
 	}
-	
 }
 
 #[test]

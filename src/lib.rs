@@ -3,11 +3,10 @@ mod parser;
 
 pub use crate::lexer::Lexer;
 pub use crate::lexer::Token;
-pub use crate::parser::Parser;
 pub use crate::parser::Expr;
+pub use crate::parser::Parser;
 
 use std::fmt::Display;
-
 
 #[derive(Debug, PartialEq)]
 #[must_use]
