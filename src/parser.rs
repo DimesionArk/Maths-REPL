@@ -6,14 +6,13 @@
 //! The parser is designed to be used with the `Interface` struct, which handles the
 //! lexing and parsing of equations, as well as the storage of values
 //! given to variables and custom functions.
-//! 
-//! 
+//!
+//!
 //! # Errors
-//! 
-//! 
-//! 
+//!
+//!
 //! # Grammar
-//! 
+//!
 //! ```text
 //! Expr -> Term
 //! Term -> Factor ['+','-'] Term | Factor
@@ -23,19 +22,19 @@
 //! Function -> FuncRef '(' Term ')' | "rt" Term '(' Term ')' | '(' Term ')' | Value
 //! Value -> Literal | VarRef | Constant
 //! ```
-//! 
+//!
 //! # Example
-//! 
+//!
 //! ```rust
 //! # use maths_REPL::{Parser, Expr, Interface, Token};
-//! 
+//!
 //! let mut interface: Interface = Interface::new();
 //! let equation: &str = "3 + 2 * 4";
 //! let tokens: Vec<Token> = interface.tokenise(equation).unwrap();
-//! 
+//!
 //! let mut parser: Parser = Parser::new(tokens);
 //! let expr: Expr = parser.parse().unwrap();
-//! 
+//!
 //! assert_eq!(
 //! 	expr,
 //! 	Expr::Add(
@@ -52,12 +51,12 @@
 #[path = "Tests/parser_unit_tests.rs"]
 mod parser_unit_tests;
 
-use super::{Error, Function};
-use crate::lexer::Token;
+use super::{Error, Function, Token};
 
 /// The `Expr` enum represents the different types of expressions that can be parsed from a mathematical equation.
 /// Each variant corresponds to a specific mathematical operation or value, allowing for the construction of an
 /// Asynchronous Expression Tree (AST) evaluated later to give a result.
+///
 #[derive(Debug, Clone, PartialEq)]
 pub enum Expr {
 	Add(Box<Self>, Box<Self>),
@@ -85,10 +84,9 @@ pub enum Expr {
 	ImaginaryNumber,
 }
 
-
 /// The `parser` Struct is the main struct of the parser module; used to parse
 /// a vector of tokens into an expression tree.
-/// 
+///
 /// This struct takes a vector of tokens, from this the AST is built by going
 /// through each token and using the gammar rules defined in the module
 /// documentation to build a tree that follows Order of Operations.
@@ -109,6 +107,52 @@ impl Parser {
 		}
 	}
 
+	/// the `parse()` method is what should be used when starting the parse.
+	/// This method will build and return the correct expression if vailid.
+	///
+	/// [-] # Workings
+	/// Calls the `_parse()` method to build the AST from the tokens
+	///	vector, and then checks if there are any tokens left over that have
+	/// not beem looked over; if there are that means the equation has
+	/// incorrect syntax.
+	///
+	/// # Example
+	/// ```rust
+	/// # use maths_REPL::{Parser, Expr, Interface, Token};
+	/// let mut interface: Interface = Interface::new();
+	/// let equation: &str = "3 + 2 * 4";
+	/// let tokens: Vec<Token> = interface.tokenise(equation).unwrap();
+	///
+	/// let mut parser: Parser = Parser::new(tokens);
+	/// let expr: Expr = parser.parse().unwrap();
+	///
+	/// assert_eq!(
+	/// 	expr,
+	/// 	Expr::Add(
+	/// 		Box::new(Expr::Literal(3.0)),
+	/// 		Box::new(Expr::Mul(
+	/// 			Box::new(Expr::Literal(2.0)),
+	/// 			Box::new(Expr::Literal(4.0))
+	/// 		))
+	/// 	)
+	/// );
+	/// ```
+	///
+	/// # How to use
+	/// This method should be used at the start of parsing an equation, it has the
+	///	complete set of checks and will return a viable expression if provided
+	/// or an error if the equation is invalid.
+	///
+	/// It is the method exposed for use because of the above reasons.
+	///
+	/// [-] # Errors
+	/// Returns an error if the `_parse()` method does, if the program did not get
+	/// through all the tokens it was give, or if the final result is comprised of
+	/// multiple expressions.
+	///
+	/// The last two should only happen in the case of an incorrect vector of
+	/// tokens being parsed.
+	///
 	pub fn parse(&mut self) -> Result<Expr, Error> {
 		let expr: Expr = self._parse()?;
 
@@ -116,9 +160,40 @@ impl Parser {
 			return Err(Error::UnunifiedEquation);
 		}
 
+		if self.exprs.len() > 0 {
+			return Err(Error::UnunifiedEquation);
+		}
+
 		Ok(expr)
 	}
 
+	/// This method is used to parse the tokens without the final checks; this
+	/// is so it can be used by the other methods to parse expressions that
+	/// have following tokens.
+	///
+	/// [-] # Workings
+	/// This method first gets to initial expression by calling
+	/// `parse_independent()` this will check all the possible base tokens and
+	/// return the matching one, then a check if there are any more tokens to
+	/// parse, if there the rest of the expression is parsed.
+	///
+	/// [-] # Extra
+	/// It is worth noting that some expressions will have tokens left but
+	///	cause `_parse()` to return an error, thus this method will return an
+	/// error; the further method circumvent this by expecting a partcular
+	/// error and then those senarios always have an expression in `exprs` and
+	/// pops that value off the stack.
+	///
+	/// # How to use
+	/// this method is to be used when parsing an expression that has following
+	/// tokens. It is also used by the `parse()` method as it is the way to
+	/// parse an expression, and the `parse()` method just adds final checks to
+	/// confirm the validity of the expression.
+	///
+	/// [-] # Errors
+	/// An error will only occurr in other parts of the program, and only those
+	/// will cause this method to return an error.
+	///
 	fn _parse(&mut self) -> Result<Expr, Error> {
 		let initial: Expr = self.parse_independent()?;
 		if let None = self.peek() {
@@ -129,6 +204,35 @@ impl Parser {
 		self.parse_rhs()
 	}
 
+	/// Used to parse the initial tokens of an expression. This method matches
+	/// all possible tokens that could appear at the start of an expression.
+	///
+	/// [-] # Workings
+	/// First the value of the next token is pulled (if it is `None` then an
+	/// error is returned), after this the token is matched against possible
+	/// options it could be, if one matches then the token is parsed along with
+	/// any other tokens that are part of the expression. In the case of a none
+	/// of the tokens matching then a check is preformed to determine if the
+	/// token is a function call, if so a function expression is parsed, if not
+	/// then an error is returned stating an unexpected token was found.
+	///
+	/// [-] # Extra
+	/// It is worth noting that this method could be called by the program when
+	/// an error is intentional in the syntax of a statment, it will return an
+	/// error but in these cases the error is handled and an expression is
+	/// always on the stack to be popped off the stack and used.
+	///
+	/// # How to use
+	/// Use this method to parse the initial tokens of an expression. This
+	/// means it should be used when a value is being look for; for instance
+	/// when a term is parsed this method will be called to find the lhs value
+	/// and the right rhs value.
+	///
+	/// [-] # Errors
+	/// Returns an error if: no tokens are found when called; this could occur
+	/// if "1 +" was being parsed. Or if an unexpected token is found on
+	/// inspection.
+	///
 	fn parse_independent(&mut self) -> Result<Expr, Error> {
 		let Some(token) = self.peek() else {
 			return Err(Error::ExpectedMoreTokens);
@@ -161,7 +265,13 @@ impl Parser {
 
 		match next {
 			Token::Add | Token::Sub => self.parse_term_rhs(),
-			Token::Mul | Token::Div | Token::LBrace | Token::VarRef(_) => self.parse_factor_rhs(),
+			Token::Mul
+			| Token::Div
+			| Token::LBrace
+			| Token::VarRef(_)
+			| Token::EulersNumber
+			| Token::ImaginaryNumber
+			| Token::Pi => self.parse_factor_rhs(),
 			Token::Exponent => self.parse_exponent_rhs(),
 			_ => {
 				if next.is_a_fuction() {
@@ -204,8 +314,14 @@ impl Parser {
 			}
 		}
 
+		let mut rhs: Expr;
+		match self.parse_independent() {
+			Ok(expr) => rhs = expr,
+			Err(Error::UnexpectedToken(token)) => return Err(Error::IncompleteExpression(token)),
+			Err(error) => return Err(error),
+		}
+
 		let mut continued: bool = false;
-		let mut rhs: Expr = self.parse_independent()?;
 		if let Some(next) = self.peek() {
 			match next {
 				Token::Add | Token::Sub | Token::Comma | Token::LBrace | Token::RBrace => {
@@ -238,7 +354,7 @@ impl Parser {
 
 	fn parse_factor_rhs(&mut self) -> Result<Expr, Error> {
 		let operator_token: Token;
-		// Only called when there is the token `Mul`, `Div`, `LBrace`, `Root`, or a function is next
+		// Only called when there is the token `Mul`, `Div`, `LBrace`, `Root`, `VarRef` a constant or a function is next
 		unsafe {
 			operator_token = self.peek().unwrap_unchecked().clone();
 		}
@@ -258,8 +374,14 @@ impl Parser {
 			));
 		}
 
+		let mut rhs: Expr;
+		match self.parse_independent() {
+			Ok(expr) => rhs = expr,
+			Err(Error::UnexpectedToken(token)) => return Err(Error::IncompleteExpression(token)),
+			Err(error) => return Err(error),
+		};
+
 		let mut continued: bool = false;
-		let mut rhs: Expr = self.parse_independent()?;
 		if let Some(next) = self.peek() {
 			match next {
 				Token::Add
@@ -268,7 +390,11 @@ impl Parser {
 				| Token::Div
 				| Token::Comma
 				| Token::LBrace
-				| Token::RBrace => {
+				| Token::RBrace
+				| Token::VarRef(_)
+				| Token::EulersNumber
+				| Token::ImaginaryNumber
+				| Token::Pi => {
 					continued = true;
 				},
 				_ => {
@@ -315,11 +441,15 @@ impl Parser {
 			return Err(Error::ExpectedMoreTokens);
 		};
 
-		if let Token::Add | Token::Mul | Token::Div | Token::Exponent = next {
-			return Err(Error::UnvaiableOperatorDoubleUp(Token::Sub, next.clone()));
-		} else if let Token::Sub = next {
-			self.local += 1;
-			return Ok(self.parse_independent()?);
+		match next {
+			Token::Add | Token::Mul | Token::Div | Token::Exponent => {
+				return Err(Error::UnvaiableOperatorDoubleUp(Token::Sub, next.clone()));
+			},
+			Token::Sub => {
+				self.local += 1;
+				return Ok(self.parse_independent()?);
+			},
+			_ => (),
 		}
 
 		let mut expr: Expr = self.parse_independent()?;
@@ -360,9 +490,14 @@ impl Parser {
 			return Err(Error::ExpectedMoreTokens);
 		};
 
-		let expr: Expr = self.parse_independent()?;
+		let mut rhs: Expr;
+		match self.parse_independent() {
+			Ok(expr) => rhs = expr,
+			Err(Error::UnexpectedToken(token)) => return Err(Error::IncompleteExpression(token)),
+			Err(error) => return Err(error),
+		};
+
 		let mut continued: bool = false;
-		let mut rhs: Expr = expr;
 		if let Some(next) = self.peek() {
 			if let Token::Add
 			| Token::Sub
@@ -412,15 +547,19 @@ impl Parser {
 				return Err(Error::UndefinedBase);
 			}
 
-			let _ = self._parse();
+			match self._parse() {
+				Err(Error::UnexpectedToken(Token::RCurlyBrace)) => self.local += 1,
+				Err(error) => return Err(error),
+				Ok(_) => return Err(Error::MissingToken(Token::RBrace)),
+			}
 
-			let Some(Token::RCurlyBrace) = self.next_token() else {
-				return Err(Error::MissingToken(Token::RCurlyBrace));
-			};
-
-			let Some(expr) = self.exprs.pop() else {
-				return Err(Error::MissingExpression);
-			};
+			let expr: Expr;
+			// Already checked if there was no expression, and if another error
+			// occured that error would have been returned, thus an expression
+			// must be present.
+			unsafe {
+				expr = self.exprs.pop().unwrap_unchecked();
+			}
 
 			base = Ok(expr);
 		}
@@ -429,15 +568,26 @@ impl Parser {
 			return Err(Error::MissingToken(Token::LBrace));
 		};
 
+		if let Some(Token::RBrace) = self.peek() {
+			return Err(Error::MissingExpression);
+		}
+
 		if let Token::FuncRef(func) = call {
 			return self.parse_custom_function(func);
 		}
 
-		let expr: Expr = self.parse_independent()?;
-
-		let Some(Token::RBrace) = self.next_token() else {
-			return Err(Error::UnmatchedBracket);
+		// Check already preformed for there being no expression, and if another error
+		// occured that error would have been returned, thus an expression
+		// must be present.
+		let expr: Expr = match self._parse() {
+			Err(Error::UnexpectedToken(Token::RBrace)) => unsafe {
+				self.exprs.pop().unwrap_unchecked()
+			},
+			Err(error) => return Err(error),
+			Ok(_) => return Err(Error::MissingToken(Token::RBrace)),
 		};
+
+		self.local += 1;
 
 		let func: Expr = match call {
 			Token::Sine => Expr::Sine(Box::new(expr)),
@@ -482,27 +632,21 @@ impl Parser {
 				if func.params.len() - 1 == params.len() {
 					return Err(Error::MissingToken(Token::RBrace));
 				} else {
-					return Err(Error::MissingToken(Token::Comma));
+					return Err(Error::MissingExpression);
 				}
 			};
 
 			self.local += 1;
+			let expr: Expr;
+			// Check for the presence of expression already preformed.
+			unsafe {
+				expr = self.exprs.pop().unwrap_unchecked();
+			};
+			params.push(expr);
 
 			match error {
-				Error::UnexpectedToken(Token::Comma) => {
-					let Some(expr) = self.exprs.pop() else {
-						return Err(Error::MissingExpression);
-					};
-					params.push(expr);
-					continue;
-				},
-				Error::UnexpectedToken(Token::RBrace) => {
-					let Some(expr) = self.exprs.pop() else {
-						return Err(Error::MissingExpression);
-					};
-					params.push(expr);
-					break;
-				},
+				Error::UnexpectedToken(Token::Comma) => continue,
+				Error::UnexpectedToken(Token::RBrace) => break,
 				_ => return Err(error),
 			}
 		}
@@ -538,18 +682,15 @@ impl Parser {
 		}
 
 		match self._parse() {
-			Err(Error::UnexpectedToken(Token::RBrace)) => (),
-			Ok(_) => return Err(Error::MissingToken(Token::RBrace)),
+			Err(Error::UnexpectedToken(Token::RBrace)) => self.local += 1,
 			Err(error) => return Err(error),
+			Ok(_) => return Err(Error::MissingToken(Token::RBrace)),
 		}
 
-		let Some(inside) = self.exprs.pop() else {
-			unreachable!();
-		};
-
-		let Some(Token::RBrace) = self.next_token() else {
-			return Err(Error::UnmatchedBracket);
-		};
+		let inside: Expr;
+		unsafe {
+			inside = self.exprs.pop().unwrap_unchecked();
+		}
 
 		let Some(next) = self.peek() else {
 			return Ok(Expr::Primary(Box::new(inside)));

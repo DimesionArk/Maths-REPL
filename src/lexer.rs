@@ -1,6 +1,6 @@
 //! # Lexer
 //!
-//! The 'lexer' modual takes a string and crates to a set of tokens based on the characters,
+//! The 'lexer' module takes a string and crates to a set of tokens based on the characters,
 //! for the parser to use.
 //!
 //! It should return a vector of `Tokens` but in the case of an error being found will return a `lexerError`.
@@ -30,7 +30,7 @@ mod lexer_unit_tests;
 use super::{Error, Function};
 use std::str::Chars;
 
-/// Holds all the tokens, that the string is being translated to.
+/// Holds all the tokens, that the string is being translated in to.
 #[derive(Debug, Clone, PartialEq)]
 pub enum Token {
 	Add,
@@ -159,6 +159,20 @@ pub struct Lexer<'a> {
 }
 
 impl<'a> Lexer<'a> {
+	/// Creates a new instance of the Lexer struct; using a string slice to
+	/// create an iterator in the form of the `buffer` struct, and takes a
+	/// reference to a vector of the `Function` struct — which should be
+	/// handled by the `Interface` struct if used as intended.
+	///
+	/// # Example
+	/// ```rust
+	/// # use maths_REPL::{Function, Token, Lexer};
+	///
+	/// let equation: &str = "1 + 1";
+	/// let functions: Vec<Function> = Vec::new();
+	/// let mut lexer = Lexer::new(&equation, &functions);
+	/// ```
+	///
 	pub fn new(value: &'a str, functions: &'a Vec<Function>) -> Self {
 		Lexer {
 			input: Buffer::from(value),

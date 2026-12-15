@@ -26,6 +26,7 @@ pub enum Error {
 	SyntaxError,
 	UnexpectedIdentifier(Token),
 	WrongNumberOfParams(usize, usize),
+	IncompleteExpression(Token),
 }
 
 impl Display for Error {
@@ -66,6 +67,11 @@ impl Display for Error {
 			Error::WrongNumberOfParams(expected, found) => {
 				write!(fmt, "Expected {expected} parameters, found {found}")
 			},
+			Error::IncompleteExpression(token) => write!(
+				fmt,
+				"Syntax Error: Trying to pass an expression, but instead found {token:?} that did
+				not match any expression patterns"
+			),
 		}
 	}
 }

@@ -372,3 +372,247 @@ fn order_unary_exponent() {
 		),
 	);
 }
+
+#[test]
+fn parse_independent_errors() {
+	let mut parser: Parser = Parser::new(Vec::new());
+	let error: Error = parser.parse_independent().unwrap_err();
+
+	assert_eq!(error, Error::ExpectedMoreTokens);
+
+	let mut parser: Parser = Parser::new(vec![Token::Div]);
+	let error: Error = parser.parse_independent().unwrap_err();
+
+	assert_eq!(error, Error::UnexpectedToken(Token::Div));
+}
+
+#[test]
+fn parse_rhs_errors() {
+	let mut parser: Parser = Parser::new(Vec::new());
+	let error: Error = parser.parse_rhs().unwrap_err();
+
+	assert_eq!(error, Error::ExpectedMoreTokens);
+
+	let mut parser: Parser = Parser::new(vec![Token::Literal(2.0)]);
+	let error: Error = parser.parse_rhs().unwrap_err();
+
+	assert_eq!(error, Error::UnexpectedToken(Token::Literal(2.0)));
+}
+
+#[test]
+fn parse_term_rhs_errors() {
+	let mut parser: Parser = Parser::new(vec![Token::Add]);
+	let error: Error = parser.parse_term_rhs().unwrap_err();
+
+	assert_eq!(error, Error::ExpectedMoreTokens);
+
+	let mut parser: Parser = Parser::new(vec![Token::Add, Token::Mul]);
+	let error: Error = parser.parse_term_rhs().unwrap_err();
+
+	assert_eq!(
+		error,
+		Error::UnvaiableOperatorDoubleUp(Token::Add, Token::Mul)
+	);
+
+	let mut parser: Parser = Parser::new(vec![Token::Add, Token::RBrace]);
+	let error: Error = parser.parse_term_rhs().unwrap_err();
+
+	assert_eq!(error, Error::IncompleteExpression(Token::RBrace));
+}
+
+#[test]
+fn parse_factor_rhs_errors() {
+	let mut parser: Parser = Parser::new(vec![Token::Mul]);
+	let error: Error = parser.parse_factor_rhs().unwrap_err();
+
+	assert_eq!(error, Error::ExpectedMoreTokens);
+
+	let mut parser: Parser = Parser::new(vec![Token::Mul, Token::Add]);
+	let error: Error = parser.parse_factor_rhs().unwrap_err();
+
+	assert_eq!(
+		error,
+		Error::UnvaiableOperatorDoubleUp(Token::Mul, Token::Add)
+	);
+
+	let mut parser: Parser = Parser::new(vec![Token::Mul, Token::RBrace]);
+	let error: Error = parser.parse_factor_rhs().unwrap_err();
+
+	assert_eq!(error, Error::IncompleteExpression(Token::RBrace));
+
+	let mut parser: Parser = Parser::new(vec![Token::Literal(2.0)]);
+	parser.exprs.push(Literal(7.0));
+	let error: Error = parser.parse_factor_rhs().unwrap_err();
+
+	assert_eq!(error, Error::UnunifiedEquation);
+}
+
+#[test]
+fn parse_unary_errors() {
+	let mut parser: Parser = Parser::new(vec![Token::Mul]);
+	let error: Error = parser.parse_unary().unwrap_err();
+
+	assert_eq!(error, Error::ExpectedMoreTokens);
+
+	let mut parser: Parser = Parser::new(vec![Token::Sub, Token::Add]);
+	let error: Error = parser.parse_unary().unwrap_err();
+
+	assert_eq!(
+		error,
+		Error::UnvaiableOperatorDoubleUp(Token::Sub, Token::Add)
+	)
+}
+
+#[test]
+fn parse_exponent_rhs_errors() {
+	let mut parser: Parser = Parser::new(vec![Token::Exponent]);
+	let error: Error = parser.parse_exponent_rhs().unwrap_err();
+
+	assert_eq!(error, Error::ExpectedMoreTokens);
+
+	let mut parser: Parser = Parser::new(vec![Token::Exponent, Token::Add]);
+	let error: Error = parser.parse_exponent_rhs().unwrap_err();
+
+	assert_eq!(
+		error,
+		Error::UnvaiableOperatorDoubleUp(Token::Exponent, Token::Add)
+	);
+
+	let mut parser: Parser = Parser::new(vec![Token::Exponent, Token::RBrace]);
+	let error: Error = parser.parse_exponent_rhs().unwrap_err();
+
+	assert_eq!(error, Error::IncompleteExpression(Token::RBrace));
+}
+
+#[test]
+fn parse_function_errors() {
+	let mut parser: Parser = Parser::new(vec![Token::Logarithm]);
+	let error: Error = parser.parse_function().unwrap_err();
+
+	assert_eq!(error, Error::MissingToken(Token::LCurlyBrace));
+
+	let mut parser: Parser = Parser::new(vec![
+		Token::Logarithm,
+		Token::LCurlyBrace,
+		Token::RCurlyBrace,
+	]);
+	let error: Error = parser.parse_function().unwrap_err();
+
+	assert_eq!(error, Error::UndefinedBase);
+
+	let mut parser: Parser = Parser::new(vec![
+		Token::Logarithm,
+		Token::LCurlyBrace,
+		Token::Literal(2.0),
+	]);
+	let error: Error = parser.parse_function().unwrap_err();
+
+	assert_eq!(error, Error::MissingToken(Token::RBrace));
+
+	let mut parser: Parser = Parser::new(vec![Token::Sine]);
+	let error: Error = parser.parse_function().unwrap_err();
+
+	assert_eq!(error, Error::MissingToken(Token::LBrace));
+
+	let mut parser: Parser = Parser::new(vec![Token::Sine, Token::LBrace, Token::RBrace]);
+	let error: Error = parser.parse_function().unwrap_err();
+
+	assert_eq!(error, Error::MissingExpression);
+
+	let mut parser: Parser = Parser::new(vec![Token::Sine, Token::LBrace, Token::Literal(2.0)]);
+	let error: Error = parser.parse_function().unwrap_err();
+
+	assert_eq!(error, Error::MissingToken(Token::RBrace));
+}
+
+#[test]
+fn parse_custom_function_errors() {
+	let func: Function = Function {
+		name: "f".to_string(),
+		params: vec!["x".to_string()],
+		equation: Expr::ImaginaryNumber,
+	};
+
+	let mut parser: Parser = Parser::new(vec![Token::Comma]);
+	let error: Error = parser.parse_custom_function(func.clone()).unwrap_err();
+
+	assert_eq!(error, Error::MissingExpression);
+
+	let mut parser: Parser = Parser::new(vec![Token::RBrace]);
+	let error: Error = parser.parse_custom_function(func.clone()).unwrap_err();
+
+	assert_eq!(error, Error::MissingExpression);
+
+	let mut parser: Parser = Parser::new(vec![Token::Literal(2.0)]);
+	let error: Error = parser.parse_custom_function(func).unwrap_err();
+
+	assert_eq!(error, Error::MissingToken(Token::RBrace));
+
+	let func: Function = Function {
+		name: "f".to_string(),
+		params: vec!["x".to_string(), "y".to_string()],
+		equation: Expr::ImaginaryNumber,
+	};
+
+	let mut parser: Parser = Parser::new(vec![Token::Literal(2.0)]);
+	let error: Error = parser.parse_custom_function(func.clone()).unwrap_err();
+
+	assert_eq!(error, Error::MissingExpression);
+
+	// Second loop checks
+
+	let mut parser: Parser = Parser::new(vec![Token::Literal(2.0), Token::Comma, Token::RBrace]);
+	let error: Error = parser.parse_custom_function(func.clone()).unwrap_err();
+
+	assert_eq!(error, Error::MissingExpression);
+
+	let mut parser: Parser = Parser::new(vec![Token::Literal(2.0), Token::Comma, Token::Comma]);
+	let error: Error = parser.parse_custom_function(func.clone()).unwrap_err();
+
+	assert_eq!(error, Error::MissingExpression);
+
+	let mut parser: Parser =
+		Parser::new(vec![Token::Literal(2.0), Token::Comma, Token::Literal(2.0)]);
+	let error: Error = parser.parse_custom_function(func.clone()).unwrap_err();
+
+	assert_eq!(error, Error::MissingToken(Token::RBrace));
+
+	let mut parser: Parser = Parser::new(vec![Token::Literal(2.0), Token::RBrace]);
+	let error: Error = parser.parse_custom_function(func).unwrap_err();
+
+	assert_eq!(error, Error::WrongNumberOfParams(2, 1));
+}
+
+#[test]
+fn parse_primary_errors() {
+	let mut parser: Parser = Parser::new(vec![Token::LBrace, Token::RBrace]);
+	let error: Error = parser.parse_primary().unwrap_err();
+
+	assert_eq!(error, Error::MissingExpression);
+
+	let mut parser: Parser = Parser::new(vec![Token::LBrace, Token::Literal(2.0)]);
+	let error: Error = parser.parse_primary().unwrap_err();
+
+	assert_eq![error, Error::MissingToken(Token::RBrace)];
+}
+
+#[test]
+fn incomplete_expr_functions() {
+	let mut interface: Interface = Interface::new();
+	interface.add_function(String::from("f"), vec![String::from("a")], ImaginaryNumber);
+
+	let equation: &str = "f(1 +)";
+	let error: Error = interface.parse(equation).unwrap_err();
+
+	assert_eq!(error, Error::IncompleteExpression(Token::RBrace));
+
+	let equation: &str = "f(1 *)";
+	let error: Error = interface.parse(equation).unwrap_err();
+
+	assert_eq!(error, Error::IncompleteExpression(Token::RBrace));
+
+	let equation: &str = "f(1 ^)";
+	let error: Error = interface.parse(equation).unwrap_err();
+
+	assert_eq!(error, Error::IncompleteExpression(Token::RBrace));
+}
