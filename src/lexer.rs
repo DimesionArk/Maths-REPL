@@ -302,9 +302,7 @@ impl<'a> Lexer<'a> {
 
 		self.tokens.push(match buf.as_str() {
 			"e" => Token::EulersNumber,
-			"PI" => Token::Pi,
-			"Pi" => Token::Pi,
-			"pi" => Token::Pi,
+			"PI" | "Pi" | "pi" => Token::Pi,
 			"i" => Token::ImaginaryNumber,
 			"sqrt" => Token::Sqrt,
 			"rt" => Token::Root,
@@ -341,8 +339,24 @@ impl<'a> Lexer<'a> {
 						name.push(c);
 						continue;
 					}
-					self.tokens.push(Token::VarRef(name.clone()));
+
+					self.tokens.push(match name.as_str() {
+						"e" => Token::EulersNumber,
+						"i" => Token::ImaginaryNumber,
+						"p" | "P" if let 'i' | 'I' = c => { 
+							self.tokens.push(Token::Pi);
+							name.clear();
+
+							if let None = self.input.peek() {
+								break;
+							}
+							continue;
+						},
+						_ => Token::VarRef(name.clone()),
+					});
+
 					name.clear();
+					name.push(c);
 				}
 				return;
 			},

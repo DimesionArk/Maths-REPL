@@ -1,10 +1,14 @@
+#![allow(non_snake_case)]
+
 mod lexer;
 mod parser;
+mod settings;
 
 pub use crate::lexer::Lexer;
 pub use crate::lexer::Token;
 pub use crate::parser::Expr;
 pub use crate::parser::Parser;
+pub use crate::settings::{CONFIG, update_settings, get_settings};
 
 use std::fmt::Display;
 

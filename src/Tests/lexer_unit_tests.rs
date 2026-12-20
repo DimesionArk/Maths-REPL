@@ -156,3 +156,14 @@ fn multiple_decimal_places() {
 
 	assert_eq!(error, Error::MultipleDecimalPlaces);
 }
+
+#[test]
+fn touching_constants() {
+	let equation: &str = "e ^ iPi";
+	let funcs: Vec<Function> = Vec::new();
+	let mut lexer: Lexer = Lexer::new(equation, &funcs);
+
+	let tokens = lexer.tokenise().unwrap();
+
+	assert_eq!(tokens, vec![Token::EulersNumber, Token::Exponent, Token::ImaginaryNumber, Token::Pi]);
+}
