@@ -165,5 +165,13 @@ fn touching_constants() {
 
 	let tokens = lexer.tokenise().unwrap();
 
-	assert_eq!(tokens, vec![Token::EulersNumber, Token::Exponent, Token::ImaginaryNumber, Token::Pi]);
+	assert_eq!(
+		tokens,
+		vec![
+			Token::EulersNumber,
+			Token::Exponent,
+			Token::ImaginaryNumber,
+			Token::Pi
+		]
+	);
 }

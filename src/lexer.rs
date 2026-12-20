@@ -343,7 +343,7 @@ impl<'a> Lexer<'a> {
 					self.tokens.push(match name.as_str() {
 						"e" => Token::EulersNumber,
 						"i" => Token::ImaginaryNumber,
-						"p" | "P" if let 'i' | 'I' = c => { 
+						"p" | "P" if let 'i' | 'I' = c => {
 							self.tokens.push(Token::Pi);
 							name.clear();
 

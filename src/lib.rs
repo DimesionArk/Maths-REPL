@@ -8,7 +8,7 @@ pub use crate::lexer::Lexer;
 pub use crate::lexer::Token;
 pub use crate::parser::Expr;
 pub use crate::parser::Parser;
-pub use crate::settings::{CONFIG, update_settings, get_settings};
+pub use crate::settings::{CONFIG, save_settings, get_saved_settings, Settings};
 
 use std::fmt::Display;
 

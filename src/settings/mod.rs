@@ -1,52 +1,61 @@
-use serde::{Serialize, Deserialize};
-use serde_json;
-use std::{fs::{self, File}, io::Write};
+use serde::{Deserialize, Serialize};
+use toml::{self};
+use std::{
+	fs::{self, File},
+	io::Write,
+};
 
-const CONFIG_PATH: &str = "./src/settings/config.json";
+const CONFIG_PATH: &str = "./src/settings/config.toml";
 
 pub static mut CONFIG: Settings = Settings {
-    output_type: OutputType::Standard,
-    angle_unit: AngleUnit::Radians,
-    complex_values: true,
+	output_type: OutputType::Standard,
+	angle_unit: AngleUnit::Radians,
+	complex_values: true,
 };
 
 #[derive(Debug, Clone, Copy, Serialize, Deserialize)]
 pub enum OutputType {
-    Standard,
-    Decimal,
+	Standard,
+	Decimal,
 }
 
 #[derive(Debug, Clone, Copy, Serialize, Deserialize)]
 pub enum AngleUnit {
-    Radians,
-    Degrees,
-    Gradians,
+	Radians,
+	Degrees,
+	Gradians,
 }
 
 #[derive(Debug, Clone, Copy, Serialize, Deserialize)]
 pub struct Settings {
-    output_type: OutputType,
-    angle_unit: AngleUnit,
-    complex_values: bool,
+	output_type: OutputType,
+	angle_unit: AngleUnit,
+	complex_values: bool,
 }
 
+pub fn save_settings() {
+    File::options()
+        .write(true)
+        .create(true)
+        .truncate(true)
+        .open(CONFIG_PATH)
+        .unwrap();
 
-pub fn update_settings() {
-    let mut settings: Settings;
-    unsafe {
-        settings = CONFIG;
-    }
-    let json_data: String = serde_json::to_string_pretty(&mut settings).unwrap();
-    
-    let mut file: File = fs::File::open(CONFIG_PATH).unwrap();
-    file.write_all(json_data.as_bytes()).unwrap();    
+	let settings: Settings;
+	unsafe {
+		settings = CONFIG;
+	}
+    let data: String = toml::to_string_pretty(&settings).unwrap();
+
+	let mut file: File = fs::File::create(CONFIG_PATH).unwrap();
+    file.write_all(data.as_bytes()).unwrap();
 }
 
-pub fn get_settings() {
-    let read: String = fs::read_to_string(CONFIG_PATH).unwrap();
-    let settings: Settings = serde_json::from_str(&read).unwrap();
+pub fn get_saved_settings() {
+	let read: String = fs::read_to_string(CONFIG_PATH).unwrap();
+	let settings: Settings = toml::from_str(&read).unwrap();
 
-    unsafe {
-        CONFIG = settings;
-    }   
+	unsafe {
+		CONFIG = settings;
+	}
 }
