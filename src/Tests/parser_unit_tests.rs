@@ -251,7 +251,7 @@ fn alt_mul_shorthand() {
 fn predefined_func_test() {
 	let mut interface: Interface = Interface::new();
 
-	let equation: &str = "sin(cos(tan(asin(acos(atan(log{2}(ln(abs(rt{2}(sqrt(4)))))))))))";
+	let equation: &str = "sin(cos(tan(arcsin(arccos(arctan(log{2}(ln(abs(rt{2}(sqrt(4)))))))))))";
 	let tokens: Vec<Token> = interface.tokenise(equation).unwrap();
 
 	let mut paser: Parser = Parser::new(tokens);
@@ -259,8 +259,8 @@ fn predefined_func_test() {
 
 	assert_eq!(
 		expr,
-		Sine(Box::new(Cosine(Box::new(Tangent(Box::new(ASine(
-			Box::new(ACosine(Box::new(ATangent(Box::new(Log(
+		Sine(Box::new(Cosine(Box::new(Tangent(Box::new(ArcSine(
+			Box::new(ArcCosine(Box::new(ArcTangent(Box::new(Log(
 				Box::new(Literal(2.0)),
 				Box::new(Log(
 					Box::new(EulersNumber),
@@ -370,6 +370,26 @@ fn order_unary_exponent() {
 			Box::new(Literal(3.0)),
 			Box::new(Unary(Box::new(Literal(2.0)))),
 		),
+	);
+}
+
+#[test]
+fn order_add_funcref() {
+	let mut interface: Interface = Interface::new();
+	interface.add_function("f".to_string(), vec!["x".to_string()], ImaginaryNumber);
+
+	let equation: &str = "1+f(2)";
+	let tokens: Vec<Token> = interface.tokenise(equation).unwrap();
+
+	let mut parser: Parser = Parser::new(tokens);
+	let expr: Expr = parser.parse().unwrap();
+
+	assert_eq!(
+		expr,
+		Add(
+			Box::new(Literal(1.0)),
+			Box::new(FuncCall("f".to_string(), vec![Literal(2.0)]))
+		)
 	);
 }
 

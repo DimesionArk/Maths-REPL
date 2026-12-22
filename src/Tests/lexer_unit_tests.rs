@@ -56,8 +56,8 @@ fn literal_test() {
 #[test]
 fn predefined_func_var_test() {
 	let items: String = String::from(
-		"e, PI, Pi, pi, i, sqrt, rt, ln, log, sin, cos, tan, asin, 
-    acos, atan, abs",
+		"e, PI, Pi, pi, i, sqrt, rt, ln, log, sin, cos, tan, arcsin, 
+    arccos, arctan, abs",
 	);
 	let funcs: Vec<Function> = Vec::new();
 	let mut lexer: Lexer = Lexer::new(&items, &funcs);
@@ -82,9 +82,9 @@ fn predefined_func_var_test() {
 			Sine,
 			Cosine,
 			Tangent,
-			Asine,
-			Acosine,
-			Atangent,
+			ArcSine,
+			ArcCosine,
+			ArcTangent,
 			AbsoluteValue
 		]
 	);
@@ -96,12 +96,6 @@ fn custom_func_test() {
 	interface.add_function("".to_string(), vec!["x".to_string()], Expr::ImaginaryNumber);
 	for letter in ('A'..='Z').chain('a'..'e').chain('f'..'i').chain('j'..'z') {
 		let name: String = letter.to_string();
-		interface.functions[0].name = name.clone();
-		let tokens: Vec<Token> = interface.tokenise(&name).unwrap();
-
-		assert_eq!(tokens, vec![FuncRef(interface.get_functions()[0].clone()),],);
-
-		let name: String = format!("{name}b");
 		interface.functions[0].name = name.clone();
 		let tokens: Vec<Token> = interface.tokenise(&name).unwrap();
 

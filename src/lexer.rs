@@ -9,8 +9,8 @@
 //! multiple '.' are found in one literal.
 //!
 //! # Example
-//! ```
-//! # use maths_REPL::{Function, Token::{self, *}, Lexer};
+//! ```no_test
+//! # use maths_REPL::{Function, Token::{self, *}, Interface};
 //!
 //! let equation: &str = "9a + 2";
 //! let functions: Vec<Function> = Vec::new();
@@ -27,7 +27,8 @@
 #[path = "Tests/lexer_unit_tests.rs"]
 mod lexer_unit_tests;
 
-use super::{Error, Function};
+use super::{CONFIG, Error, Function};
+
 use std::str::Chars;
 
 /// Holds all the tokens, that the string is being translated in to.
@@ -46,16 +47,16 @@ pub enum Token {
 	Sine,
 	Cosine,
 	Tangent,
-	Asine,
-	Acosine,
-	Atangent,
+	ArcSine,
+	ArcCosine,
+	ArcTangent,
 	AbsoluteValue,
 	FuncRef(Function),
 	EulersNumber,
 	Pi,
 	ImaginaryNumber,
-	VarRef(String),
 	Literal(f64),
+	VarRef(String),
 	Comma,
 	Equals,
 	LessThan,
@@ -77,9 +78,9 @@ impl Token {
 		| Token::Sine
 		| Token::Cosine
 		| Token::Tangent
-		| Token::Asine
-		| Token::Acosine
-		| Token::Atangent
+		| Token::ArcSine
+		| Token::ArcCosine
+		| Token::ArcTangent
 		| Token::Logarithm
 		| Token::NaturalLog
 		| Token::AbsoluteValue
@@ -152,7 +153,7 @@ impl Buffer<'_> {
 /// program.
 ///
 #[derive(Debug, Clone)]
-pub struct Lexer<'a> {
+pub(crate) struct Lexer<'a> {
 	input: Buffer<'a>,
 	functions: &'a Vec<Function>,
 	pub tokens: Vec<Token>,
@@ -165,8 +166,8 @@ impl<'a> Lexer<'a> {
 	/// handled by the `Interface` struct if used as intended.
 	///
 	/// # Example
-	/// ```rust
-	/// # use maths_REPL::{Function, Token, Lexer};
+	/// ```no_test
+	/// # use maths_REPL::{Function, Token};
 	///
 	/// let equation: &str = "1 + 1";
 	/// let functions: Vec<Function> = Vec::new();
@@ -185,8 +186,8 @@ impl<'a> Lexer<'a> {
 	/// through matching the charaters with possible senarios.
 	///
 	/// # Example
-	/// ```
-	/// # use maths_REPL::{Function, Token, Lexer} ;
+	/// ```no_test
+	/// # use maths_REPL::{Function, Token} ;
 	///
 	/// // Setup
 	/// let equation: &str = "1 + 1";
@@ -206,7 +207,7 @@ impl<'a> Lexer<'a> {
 	/// Numbers or '.' will call the `lex_literal()` method.
 	/// Letters will call the `lex_alphabetic_token()` method
 	///
-	pub fn tokenise(&mut self) -> Result<Vec<Token>, Error> {
+	pub(crate) fn tokenise(&mut self) -> Result<Vec<Token>, Error> {
 		loop {
 			let token: Token;
 			let Some(next): Option<&char> = self.input.peek() else {
@@ -254,8 +255,8 @@ impl<'a> Lexer<'a> {
 	/// Possible options are `VariableRef`, `FunctionCall`, a constant or a standard mathimatical function.
 	///
 	///  # Example
-	/// ```
-	/// # use maths_REPL::{Function, Token, Lexer};
+	/// ```no_test
+	/// # use maths_REPL::{Function, Token};
 	///
 	/// // Setup
 	/// let equation: &str = "ln(4)";
@@ -300,67 +301,115 @@ impl<'a> Lexer<'a> {
 			self.input.next();
 		}
 
-		self.tokens.push(match buf.as_str() {
-			"e" => Token::EulersNumber,
-			"PI" | "Pi" | "pi" => Token::Pi,
-			"i" => Token::ImaginaryNumber,
-			"sqrt" => Token::Sqrt,
-			"rt" => Token::Root,
-			"ln" => Token::NaturalLog,
-			"log" => Token::Logarithm,
-			"sin" => Token::Sine,
-			"cos" => Token::Cosine,
-			"tan" => Token::Tangent,
-			"asin" => Token::Asine,
-			"acos" => Token::Acosine,
-			"atan" => Token::Atangent,
-			"abs" => Token::AbsoluteValue,
-			_ => {
-				for func in self.functions.iter() {
-					if buf == func.name {
-						self.tokens.push(Token::FuncRef(func.clone()));
-						return;
-					}
-				}
+		let (token, end): (Option<Token>, usize) = Self::is_predef_func(&buf);
+		let other: String = buf[..buf.len() - end].to_string();
 
-				let mut iter: Chars<'_> = buf.chars().into_iter();
-				let mut name: String;
-				// Must be a letter, as that is the condition which calls this method
-				unsafe {
-					name = iter.next().unwrap_unchecked().to_string();
+		if other.len() == 0 {
+			self.tokens.push(token.unwrap());
+			return;
+		}
+		let mut iter: Chars = other.chars().into_iter();
+		let mut name: String;
+		unsafe {
+			name = iter.next().unwrap_unchecked().to_string();
+		}
+		loop {
+			let mut next: Option<char> = None;
+			loop {
+				let Some(c) = iter.next() else {
+					break;
 				};
-				loop {
+
+				if c.is_numeric() {
+					name.push(c);
+					continue;
+				}
+				next = Some(c);
+				break;
+			}
+			self.tokens.push(match name.as_str() {
+				"e" => Token::EulersNumber,
+				"i" => {
+					let token: Token;
+					unsafe {
+						if !CONFIG.complex_values {
+							token = self.var_or_func("i");
+						} else {
+							token = Token::ImaginaryNumber;
+						}
+					}
+					token
+				},
+				"p" | "P" if let Some('i' | 'I') = next => {
+					self.tokens.push(Token::Pi);
+					name.clear();
+
 					let Some(c) = iter.next() else {
-						self.tokens.push(Token::VarRef(name));
 						break;
 					};
-
-					if c.is_numeric() {
-						name.push(c);
-						continue;
-					}
-
-					self.tokens.push(match name.as_str() {
-						"e" => Token::EulersNumber,
-						"i" => Token::ImaginaryNumber,
-						"p" | "P" if let 'i' | 'I' = c => {
-							self.tokens.push(Token::Pi);
-							name.clear();
-
-							if let None = self.input.peek() {
-								break;
-							}
-							continue;
-						},
-						_ => Token::VarRef(name.clone()),
-					});
-
 					name.clear();
 					name.push(c);
-				}
-				return;
-			},
-		});
+					continue;
+				},
+				_ => self.var_or_func(&name),
+			});
+
+			let Some(c) = next else {
+				break;
+			};
+			name.clear();
+			name.push(c);
+			continue;
+		}
+		let Some(value) = token else {
+			return;
+		};
+		self.tokens.push(value);
+		return;
+	}
+
+	#[inline]
+	fn is_predef_func(s: &String) -> (Option<Token>, usize) {
+		if s.len() >= 6 {
+			match s[s.len() - 6..].as_ref() {
+				"arcsin" => return (Some(Token::ArcSine), 6),
+				"arccos" => return (Some(Token::ArcCosine), 6),
+				"arctan" => return (Some(Token::ArcTangent), 6),
+				_ => (),
+			}
+		}
+
+		if "sqrt" == s {
+			return (Some(Token::Sqrt), 4);
+		}
+		if s.len() >= 3 {
+			match s[s.len() - 3..].as_ref() {
+				"log" => return (Some(Token::Logarithm), 3),
+				"sin" => return (Some(Token::Sine), 3),
+				"cos" => return (Some(Token::Cosine), 3),
+				"tan" => return (Some(Token::Tangent), 3),
+				"abs" => return (Some(Token::AbsoluteValue), 3),
+				_ => (),
+			}
+		}
+		if s.len() >= 2 {
+			match s[s.len() - 2..].as_ref() {
+				"rt" => return (Some(Token::Root), 2),
+				"ln" => return (Some(Token::NaturalLog), 2),
+				_ => (),
+			}
+		}
+		return (None, 0);
+	}
+
+	#[inline]
+	fn var_or_func(&self, ident: &str) -> Token {
+		for function in self.functions {
+			if ident == function.name {
+				return Token::FuncRef(function.clone());
+			}
+		}
+		Token::VarRef(ident.to_string())
 	}
 
 	/// Called when a numeric character or '.' is found.
@@ -368,7 +417,7 @@ impl<'a> Lexer<'a> {
 	/// or if a singular '.' is found. If mutiple '.' characters found returns an Error.
 	///
 	/// # Example
-	/// ```
+	/// ```no_test
 	/// # use maths_REPL::{Function, Token, Lexer};
 	///
 	/// // Setup

@@ -1,17 +1,34 @@
+use super::{Function, Interface, parser};
 use serde::{Deserialize, Serialize};
-use toml::{self};
 use std::{
 	fs::{self, File},
 	io::Write,
 };
+use toml::{self};
 
 const CONFIG_PATH: &str = "./src/settings/config.toml";
+const ENVIROMENTS_PATH: &str = "./src/settings/enviroments/";
 
-pub static mut CONFIG: Settings = Settings {
-	output_type: OutputType::Standard,
-	angle_unit: AngleUnit::Radians,
-	complex_values: true,
-};
+pub static mut CONFIG: Settings = Settings::new();
+
+#[derive(Debug, Clone, Copy, Serialize, Deserialize)]
+pub struct Settings {
+	pub output_type: OutputType,
+	pub angle_unit: AngleUnit,
+	pub complex_values: bool,
+	pub expand_functions: bool,
+}
+
+impl Settings {
+	const fn new() -> Self {
+		Settings {
+			output_type: OutputType::Standard,
+			angle_unit: AngleUnit::Radians,
+			complex_values: true,
+			expand_functions: false,
+		}
+	}
+}
 
 #[derive(Debug, Clone, Copy, Serialize, Deserialize)]
 pub enum OutputType {
@@ -26,29 +43,22 @@ pub enum AngleUnit {
 	Gradians,
 }
 
-#[derive(Debug, Clone, Copy, Serialize, Deserialize)]
-pub struct Settings {
-	output_type: OutputType,
-	angle_unit: AngleUnit,
-	complex_values: bool,
-}
-
 pub fn save_settings() {
-    File::options()
-        .write(true)
-        .create(true)
-        .truncate(true)
-        .open(CONFIG_PATH)
-        .unwrap();
+	File::options()
+		.write(true)
+		.create(true)
+		.truncate(true)
+		.open(CONFIG_PATH)
+		.unwrap();
 
 	let settings: Settings;
 	unsafe {
 		settings = CONFIG;
 	}
-    let data: String = toml::to_string_pretty(&settings).unwrap();
+	let data: String = toml::to_string_pretty(&settings).unwrap();
 
 	let mut file: File = fs::File::create(CONFIG_PATH).unwrap();
-    file.write_all(data.as_bytes()).unwrap();
+	file.write_all(data.as_bytes()).unwrap();
 }
 
 pub fn get_saved_settings() {
@@ -58,4 +68,46 @@ pub fn get_saved_settings() {
 	unsafe {
 		CONFIG = settings;
 	}
+}
+
+#[derive(Debug, Serialize, Deserialize)]
+struct Enviroment {
+	settings: Settings,
+	variables: Vec<(String, parser::Expr)>,
+	functions: Vec<Function>,
+}
+
+pub fn save_enviroment(name: &str, interface: Interface) {
+	let settings: Settings;
+	unsafe {
+		settings = CONFIG;
+	}
+
+	let env = Enviroment {
+		settings,
+		variables: interface.variables,
+		functions: interface.functions,
+	};
+
+	let data: String = toml::to_string_pretty(&env).unwrap();
+	let mut file: File = fs::File::create(format!("{}{}", ENVIROMENTS_PATH, name)).unwrap();
+	file.write_all(data.as_bytes()).unwrap();
+}
+
+pub fn load_enviroment(name: &str) -> Interface {
+	let data: String = fs::read_to_string(format!("{}{}", ENVIROMENTS_PATH, name)).unwrap();
+	let env: Enviroment = toml::from_str(&data).unwrap();
+
+	unsafe {
+		CONFIG = env.settings;
+	}
+
+	Interface {
+		functions: env.functions,
+		variables: env.variables,
+	}
+}
+
+pub fn delete_eviroment(name: &str) {
+	fs::remove_file(format!("{}{}", ENVIROMENTS_PATH, name)).unwrap();
 }

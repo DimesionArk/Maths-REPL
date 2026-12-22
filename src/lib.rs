@@ -1,15 +1,20 @@
 #![allow(non_snake_case)]
 
+mod interpreter;
 mod lexer;
 mod parser;
 mod settings;
 
-pub use crate::lexer::Lexer;
 pub use crate::lexer::Token;
 pub use crate::parser::Expr;
-pub use crate::parser::Parser;
-pub use crate::settings::{CONFIG, save_settings, get_saved_settings, Settings};
+pub use crate::settings::{
+	AngleUnit, CONFIG, OutputType, delete_eviroment, get_saved_settings, load_enviroment,
+	save_settings,
+};
 
+use lexer::Lexer;
+use parser::Parser;
+use serde::{Deserialize, Serialize};
 use std::fmt::Display;
 
 #[derive(Debug, PartialEq)]
@@ -80,26 +85,25 @@ impl Display for Error {
 	}
 }
 
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Function {
 	name: String,
 	params: Vec<String>,
 	equation: Expr,
 }
 
-#[derive(Debug)]
+#[derive(Debug, Clone)]
 pub struct Interface {
 	functions: Vec<Function>,
 	variables: Vec<(String, parser::Expr)>,
-	_ans: parser::Expr,
 }
 
 impl Interface {
 	pub fn new() -> Self {
+		get_saved_settings();
 		Interface {
 			functions: Vec::new(),
 			variables: Vec::new(),
-			_ans: Expr::ImaginaryNumber,
 		}
 	}
 
@@ -143,5 +147,9 @@ impl Interface {
 
 	pub fn get_variables(&self) -> &Vec<(String, parser::Expr)> {
 		&self.variables.as_ref()
+	}
+
+	pub fn save_enviroment(&self, name: &str) {
+		settings::save_enviroment(name, self.clone());
 	}
 }

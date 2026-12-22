@@ -13,7 +13,7 @@
 //!
 //! # Grammar
 //!
-//! ```text
+//! ```no_test
 //! Expr -> Term
 //! Term -> Factor ['+','-'] Term | Factor
 //! Factor -> Unary ['*', '/'] Factor| Value Function | Unary
@@ -25,8 +25,8 @@
 //!
 //! # Example
 //!
-//! ```rust
-//! # use maths_REPL::{Parser, Expr, Interface, Token};
+//! ```no_test
+//! # use maths_REPL::{Expr, Interface, Token};
 //!
 //! let mut interface: Interface = Interface::new();
 //! let equation: &str = "3 + 2 * 4";
@@ -53,11 +53,13 @@ mod parser_unit_tests;
 
 use super::{Error, Function, Token};
 
+use serde::{Deserialize, Serialize};
+
 /// The `Expr` enum represents the different types of expressions that can be parsed from a mathematical equation.
 /// Each variant corresponds to a specific mathematical operation or value, allowing for the construction of an
 /// Asynchronous Expression Tree (AST) evaluated later to give a result.
 ///
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub enum Expr {
 	Add(Box<Self>, Box<Self>),
 	Sub(Box<Self>, Box<Self>),
@@ -69,9 +71,9 @@ pub enum Expr {
 	Sine(Box<Self>),
 	Cosine(Box<Self>),
 	Tangent(Box<Self>),
-	ASine(Box<Self>),
-	ACosine(Box<Self>),
-	ATangent(Box<Self>),
+	ArcSine(Box<Self>),
+	ArcCosine(Box<Self>),
+	ArcTangent(Box<Self>),
 	Log(Box<Self>, Box<Self>),
 	Abs(Box<Self>),
 	Factorial(Box<Expr>),
@@ -82,6 +84,9 @@ pub enum Expr {
 	EulersNumber,
 	Pi,
 	ImaginaryNumber,
+	Equals(Box<Expr>, Box<Expr>),
+	GreaterThan(Box<Expr>, Box<Expr>),
+	LessThan(Box<Expr>, Box<Expr>),
 }
 
 /// The `parser` Struct is the main struct of the parser module; used to parse
@@ -92,7 +97,7 @@ pub enum Expr {
 /// documentation to build a tree that follows Order of Operations.
 ///   
 #[derive(Debug, Clone)]
-pub struct Parser {
+pub(crate) struct Parser {
 	tokens: Vec<Token>,
 	exprs: Vec<Expr>,
 	local: usize,
@@ -117,8 +122,8 @@ impl Parser {
 	/// incorrect syntax.
 	///
 	/// # Example
-	/// ```rust
-	/// # use maths_REPL::{Parser, Expr, Interface, Token};
+	/// ```no_test
+	/// # use maths_REPL{Expr, Interface, Token};
 	/// let mut interface: Interface = Interface::new();
 	/// let equation: &str = "3 + 2 * 4";
 	/// let tokens: Vec<Token> = interface.tokenise(equation).unwrap();
@@ -153,7 +158,7 @@ impl Parser {
 	/// The last two should only happen in the case of an incorrect vector of
 	/// tokens being parsed.
 	///
-	pub fn parse(&mut self) -> Result<Expr, Error> {
+	pub(crate) fn parse(&mut self) -> Result<Expr, Error> {
 		let expr: Expr = self._parse()?;
 
 		if self.local < self.tokens.len() {
@@ -255,6 +260,9 @@ impl Parser {
 		};
 
 		self.local += 1;
+		if let Some(Token::Factorial) = self.peek() {
+			return Ok(Expr::Factorial(Box::new(expr)));
+		}
 		Ok(expr)
 	}
 
@@ -273,9 +281,10 @@ impl Parser {
 			| Token::ImaginaryNumber
 			| Token::Pi => self.parse_factor_rhs(),
 			Token::Exponent => self.parse_exponent_rhs(),
+			Token::Equals | Token::GreaterThan | Token::LessThan => self.parse_comparason(),
 			_ => {
 				if next.is_a_fuction() {
-					return self.parse_term_rhs();
+					return self.parse_rhs();
 				}
 				return Err(Error::UnexpectedToken(next.clone()));
 			},
@@ -294,24 +303,24 @@ impl Parser {
 				return Err(Error::ExpectedMoreTokens);
 			};
 
-			if *next == Token::Add {
-				self.local += 1;
-				continue;
-			} else if *next == Token::Sub {
-				self.local += 1;
-				operator_token = match operator_token {
-					Token::Add => Token::Sub,
-					Token::Sub => Token::Add,
-					_ => unreachable!(),
-				};
-			} else if let Token::Mul | Token::Div | Token::Exponent = next {
-				return Err(Error::UnvaiableOperatorDoubleUp(
-					operator_token,
-					next.clone(),
-				));
-			} else {
-				break;
+			match *next {
+				Token::Add => (),
+				Token::Sub => {
+					operator_token = match operator_token {
+						Token::Add => Token::Sub,
+						Token::Sub => Token::Add,
+						_ => unreachable!(),
+					};
+				},
+				Token::Mul | Token::Div | Token::Exponent => {
+					return Err(Error::UnvaiableOperatorDoubleUp(
+						operator_token,
+						next.clone(),
+					));
+				},
+				_ => break,
 			}
+			self.local += 1;
 		}
 
 		let mut rhs: Expr;
@@ -324,7 +333,7 @@ impl Parser {
 		let mut continued: bool = false;
 		if let Some(next) = self.peek() {
 			match next {
-				Token::Add | Token::Sub | Token::Comma | Token::LBrace | Token::RBrace => {
+				Token::Add | Token::Sub | Token::Comma | Token::RBrace => {
 					continued = true;
 				},
 				_ => {
@@ -593,9 +602,9 @@ impl Parser {
 			Token::Sine => Expr::Sine(Box::new(expr)),
 			Token::Cosine => Expr::Cosine(Box::new(expr)),
 			Token::Tangent => Expr::Tangent(Box::new(expr)),
-			Token::Asine => Expr::ASine(Box::new(expr)),
-			Token::Acosine => Expr::ACosine(Box::new(expr)),
-			Token::Atangent => Expr::ATangent(Box::new(expr)),
+			Token::ArcSine => Expr::ArcSine(Box::new(expr)),
+			Token::ArcCosine => Expr::ArcCosine(Box::new(expr)),
+			Token::ArcTangent => Expr::ArcTangent(Box::new(expr)),
 			Token::AbsoluteValue => Expr::Abs(Box::new(expr)),
 			Token::Logarithm => Expr::Log(Box::new(base?), Box::new(expr)),
 			Token::NaturalLog => Expr::Log(Box::new(Expr::EulersNumber), Box::new(expr)),
@@ -674,15 +683,29 @@ impl Parser {
 	}
 
 	fn parse_primary(&mut self) -> Result<Expr, Error> {
-		// Only called when a `LBrace` is peeked
-		self.local += 1;
+		let opener: Token;
+		unsafe {
+			opener = self.next_token().unwrap_unchecked().clone();
+		}
 
-		if let Some(Token::RBrace) = self.peek() {
+		if let Some(Token::RBrace | Token::RSquareBrace) = self.peek() {
 			return Err(Error::MissingExpression);
 		}
 
+		let closer: Token = match opener {
+			Token::LBrace => Token::RBrace,
+			Token::LSquareBrace => Token::RSquareBrace,
+			_ => unreachable!(),
+		};
+
 		match self._parse() {
-			Err(Error::UnexpectedToken(Token::RBrace)) => self.local += 1,
+			Err(Error::UnexpectedToken(token)) => {
+				if closer == token {
+					self.local += 1;
+				} else {
+					return Err(Error::UnexpectedToken(token));
+				}
+			},
 			Err(error) => return Err(error),
 			Ok(_) => return Err(Error::MissingToken(Token::RBrace)),
 		}
@@ -706,6 +729,24 @@ impl Parser {
 				Expr::Mul(Box::new(Expr::Primary(Box::new(inside))), Box::new(expr))
 			},
 			_ => inside,
+		})
+	}
+
+	fn parse_comparason(&mut self) -> Result<Expr, Error> {
+		let operator: Token;
+		unsafe {
+			operator = self.next_token().unwrap_unchecked().clone();
+		}
+		let rhs: Expr = self._parse()?;
+		let lhs: Expr;
+		unsafe {
+			lhs = self.exprs.pop().unwrap_unchecked();
+		}
+		Ok(match operator {
+			Token::Equals => Expr::Equals(Box::new(lhs), Box::new(rhs)),
+			Token::GreaterThan => Expr::GreaterThan(Box::new(lhs), Box::new(rhs)),
+			Token::LessThan => Expr::LessThan(Box::new(lhs), Box::new(rhs)),
+			_ => unreachable!(),
 		})
 	}
 
