@@ -20,7 +20,10 @@ fn independents_test() {
 	assert_eq!(
 		values,
 		vec![
-			FuncCall(Box::new(interface.functions[0].clone()), vec![Literal(2, 0)],),
+			FuncCall(
+				Box::new(interface.functions[0].clone()),
+				vec![Literal(2, 0)],
+			),
 			Literal(1, 0),
 			VarRef(String::from("a")),
 			Pi,
@@ -85,7 +88,7 @@ fn term_simplify() {
 	};
 	let expr: Expr = parser.parse_term_rhs().unwrap();
 
-	assert_eq!(expr, Sub(Box::new(Literal(3 ,0)), Box::new(Literal(4, 0))),);
+	assert_eq!(expr, Sub(Box::new(Literal(3, 0)), Box::new(Literal(4, 0))),);
 
 	let equation: &str = "3 - - 4";
 	let tokens: Vec<Token> = interface.tokenise(equation).unwrap();
@@ -97,7 +100,7 @@ fn term_simplify() {
 	};
 	let expr: Expr = parser.parse_term_rhs().unwrap();
 
-	assert_eq!(expr, Add(Box::new(Literal(3,0)), Box::new(Literal(4, 0))));
+	assert_eq!(expr, Add(Box::new(Literal(3, 0)), Box::new(Literal(4, 0))));
 
 	let equation: &str = "3 + + 4";
 	let tokens: Vec<Token> = interface.tokenise(equation).unwrap();
@@ -198,7 +201,10 @@ fn exponent_test() {
 
 	let expr: Expr = parser.parse_exponent_rhs().unwrap();
 
-	assert_eq!(expr, Power(Box::new(Literal(3, 0)), Box::new(Literal(2, 0))));
+	assert_eq!(
+		expr,
+		Power(Box::new(Literal(3, 0)), Box::new(Literal(2, 0)))
+	);
 }
 
 #[test]
@@ -388,7 +394,10 @@ fn order_add_funcref() {
 		expr,
 		Add(
 			Box::new(Literal(1, 0)),
-			Box::new(FuncCall(Box::new(interface.functions[0].clone()), vec![Literal(2, 0)]))
+			Box::new(FuncCall(
+				Box::new(interface.functions[0].clone()),
+				vec![Literal(2, 0)]
+			))
 		)
 	);
 }
@@ -591,8 +600,11 @@ fn parse_custom_function_errors() {
 
 	assert_eq!(error, Error::MissingExpression);
 
-	let mut parser: Parser =
-		Parser::new(vec![Token::Literal(2, 0), Token::Comma, Token::Literal(2, 0)]);
+	let mut parser: Parser = Parser::new(vec![
+		Token::Literal(2, 0),
+		Token::Comma,
+		Token::Literal(2, 0),
+	]);
 	let error: Error = parser.parse_custom_function(func.clone()).unwrap_err();
 
 	assert_eq!(error, Error::MissingToken(Token::RBrace));

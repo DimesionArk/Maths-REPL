@@ -27,11 +27,9 @@
 #[path = "Tests/lexer_unit_tests.rs"]
 mod lexer_unit_tests;
 
-use crate::Expr;
-
 use super::{CONFIG, Error, Function};
 
-use std::{hint::unreachable_unchecked, ops::Index, str::Chars};
+use std::{hint::unreachable_unchecked, str::Chars};
 
 /// Holds all the tokens, that the string is being translated in to.
 #[derive(Debug, Clone, PartialEq)]
@@ -480,7 +478,9 @@ impl<'a> Lexer<'a> {
 		let mut nums: Chars<'_> = buf.chars();
 		for index in (0..buf.len()).rev() {
 			let Some(num) = nums.nth(index) else {
-				unsafe { unreachable_unchecked(); }
+				unsafe {
+					unreachable_unchecked();
+				}
 			};
 			match num {
 				'.' => continue,
@@ -493,6 +493,5 @@ impl<'a> Lexer<'a> {
 			value = buf.parse::<u128>().unwrap_unchecked();
 		};
 		return Token::Literal(value, *shifter);
-	} 
-
+	}
 }

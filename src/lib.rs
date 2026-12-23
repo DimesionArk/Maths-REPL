@@ -5,8 +5,8 @@ mod lexer;
 mod parser;
 mod settings;
 
-pub use crate::lexer::Token;
 pub use crate::interpreter::Expr;
+pub use crate::lexer::Token;
 pub use crate::settings::{
 	AngleUnit, CONFIG, OutputType, delete_eviroment, get_saved_settings, load_enviroment,
 	save_settings,
@@ -36,7 +36,6 @@ pub enum Error {
 	UnexpectedIdentifier(Token),
 	WrongNumberOfParams(usize, usize),
 	IncompleteExpression(Token),
-	Overflow,
 }
 
 impl Display for Error {
@@ -82,7 +81,6 @@ impl Display for Error {
 				"Syntax Error: Trying to pass an expression, but instead found {token:?} that did
 				not match any expression patterns"
 			),
-			Error::Overflow => write!(fmt, "result got to large")
 		}
 	}
 }
@@ -97,7 +95,7 @@ pub struct Function {
 #[derive(Debug, Clone)]
 pub struct Interface {
 	functions: Vec<Function>,
-	variables: Vec<(String, interpreter::Expr)>,
+	variables: Vec<(String, Expr)>,
 }
 
 impl Interface {

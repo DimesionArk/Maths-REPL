@@ -51,12 +51,7 @@
 #[path = "Tests/parser_unit_tests.rs"]
 mod parser_unit_tests;
 
-use super::{
-	Error,
-	Function,
-	Token,
-	Expr
-};
+use super::{Error, Expr, Function, Token};
 
 /// The `parser` Struct is the main struct of the parser module; used to parse
 /// a vector of tokens into an expression tree.

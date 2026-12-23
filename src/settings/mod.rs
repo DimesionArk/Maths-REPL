@@ -1,4 +1,4 @@
-use super::{Function, Interface, parser};
+use super::{Expr, Function, Interface};
 use serde::{Deserialize, Serialize};
 use std::{
 	fs::{self, File},
@@ -73,7 +73,7 @@ pub fn get_saved_settings() {
 #[derive(Debug, Serialize, Deserialize)]
 struct Enviroment {
 	settings: Settings,
-	variables: Vec<(String, parser::Expr)>,
+	variables: Vec<(String, Expr)>,
 	functions: Vec<Function>,
 }
 
