@@ -1,7 +1,8 @@
+use std::i128;
+
 use super::Token::*;
 use super::*;
 use crate::Interface;
-use crate::parser::Expr;
 
 // no need to check combinations of tokens, as the code is such that each
 // token gathering is independent
@@ -48,7 +49,14 @@ fn literal_test() {
 			let mut lexer: Lexer = Lexer::new(&input, &funcs);
 			let _ = lexer.lex_literal().unwrap();
 
-			assert_eq!(lexer.tokens, vec![Literal(num)]);
+			assert_eq!(lexer.tokens.len(), 1);
+
+			let Some(Literal(val, shifter)) = lexer.tokens.pop() else {
+				unreachable!()
+			};
+			let output: f64 = val as f64 * shifter as f64;
+
+			assert_eq!(num, output);
 		}
 	}
 }

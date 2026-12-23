@@ -51,43 +51,12 @@
 #[path = "Tests/parser_unit_tests.rs"]
 mod parser_unit_tests;
 
-use super::{Error, Function, Token};
-
-use serde::{Deserialize, Serialize};
-
-/// The `Expr` enum represents the different types of expressions that can be parsed from a mathematical equation.
-/// Each variant corresponds to a specific mathematical operation or value, allowing for the construction of an
-/// Asynchronous Expression Tree (AST) evaluated later to give a result.
-///
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-pub enum Expr {
-	Add(Box<Self>, Box<Self>),
-	Sub(Box<Self>, Box<Self>),
-	Mul(Box<Self>, Box<Self>),
-	Div(Box<Self>, Box<Self>),
-	Unary(Box<Self>),
-	Power(Box<Self>, Box<Self>),
-	Root(Box<Self>, Box<Self>),
-	Sine(Box<Self>),
-	Cosine(Box<Self>),
-	Tangent(Box<Self>),
-	ArcSine(Box<Self>),
-	ArcCosine(Box<Self>),
-	ArcTangent(Box<Self>),
-	Log(Box<Self>, Box<Self>),
-	Abs(Box<Self>),
-	Factorial(Box<Expr>),
-	FuncCall(String, Vec<Expr>),
-	Primary(Box<Self>),
-	Literal(f64),
-	VarRef(String),
-	EulersNumber,
-	Pi,
-	ImaginaryNumber,
-	Equals(Box<Expr>, Box<Expr>),
-	GreaterThan(Box<Expr>, Box<Expr>),
-	LessThan(Box<Expr>, Box<Expr>),
-}
+use super::{
+	Error,
+	Function,
+	Token,
+	Expr
+};
 
 /// The `parser` Struct is the main struct of the parser module; used to parse
 /// a vector of tokens into an expression tree.
@@ -244,7 +213,7 @@ impl Parser {
 		};
 
 		let expr: Expr = match token {
-			Token::Literal(value) => Expr::Literal(*value),
+			Token::Literal(val, shift) => Expr::Literal(*val, *shift),
 			Token::VarRef(value) => Expr::VarRef(value.clone()),
 			Token::Pi => Expr::Pi,
 			Token::EulersNumber => Expr::EulersNumber,
@@ -609,7 +578,7 @@ impl Parser {
 			Token::Logarithm => Expr::Log(Box::new(base?), Box::new(expr)),
 			Token::NaturalLog => Expr::Log(Box::new(Expr::EulersNumber), Box::new(expr)),
 			Token::Root => Expr::Root(Box::new(base?), Box::new(expr)),
-			Token::Sqrt => Expr::Root(Box::new(Expr::Literal(2.0)), Box::new(expr)),
+			Token::Sqrt => Expr::Root(Box::new(Expr::Literal(2, 0)), Box::new(expr)),
 			_ => return Err(Error::UnexpectedIdentifier(call.clone())),
 		};
 
@@ -618,7 +587,7 @@ impl Parser {
 		};
 
 		Ok(match next {
-			Token::Literal(_)
+			Token::Literal(_, _)
 			| Token::ImaginaryNumber
 			| Token::VarRef(_)
 			| Token::Pi
@@ -664,13 +633,13 @@ impl Parser {
 			return Err(Error::WrongNumberOfParams(func.params.len(), params.len()));
 		}
 
-		let func: Expr = Expr::FuncCall(func.name, params);
+		let func: Expr = Expr::FuncCall(Box::new(func), params);
 		let Some(next) = self.next_token() else {
 			return Ok(func);
 		};
 
 		Ok(match next {
-			Token::Literal(_)
+			Token::Literal(_, _)
 			| Token::ImaginaryNumber
 			| Token::VarRef(_)
 			| Token::Pi
@@ -720,7 +689,7 @@ impl Parser {
 		};
 
 		Ok(match next {
-			Token::Literal(_)
+			Token::Literal(_, _)
 			| Token::ImaginaryNumber
 			| Token::VarRef(_)
 			| Token::Pi

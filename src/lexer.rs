@@ -27,9 +27,11 @@
 #[path = "Tests/lexer_unit_tests.rs"]
 mod lexer_unit_tests;
 
+use crate::Expr;
+
 use super::{CONFIG, Error, Function};
 
-use std::str::Chars;
+use std::{hint::unreachable_unchecked, ops::Index, str::Chars};
 
 /// Holds all the tokens, that the string is being translated in to.
 #[derive(Debug, Clone, PartialEq)]
@@ -55,7 +57,7 @@ pub enum Token {
 	EulersNumber,
 	Pi,
 	ImaginaryNumber,
-	Literal(f64),
+	Literal(u128, i128),
 	VarRef(String),
 	Comma,
 	Equals,
@@ -441,36 +443,56 @@ impl<'a> Lexer<'a> {
 		};
 		if buf == "." {
 			decimal_place = true;
+			if let None = self.input.peek() {
+				return Err(Error::SyntaxError);
+			}
 		}
 
+		let mut shifter: i128 = 0;
 		loop {
 			let Some(next): Option<&char> = self.input.peek() else {
-				let value: f64;
-				// the only chars added to the string were numbers and '.'
-				unsafe {
-					value = buf.parse::<f64>().unwrap_unchecked();
-				};
-				self.tokens.push(Token::Literal(value));
+				self.tokens.push(Self::produce_literal(buf, &mut shifter));
 				return Ok(());
 			};
 
 			if !next.is_numeric() {
 				if *next != '.' {
-					let value: f64;
-					// the only chars added to the string were numbers and '.'
-					unsafe {
-						value = buf.parse::<f64>().unwrap_unchecked();
-					}
-					self.tokens.push(Token::Literal(value));
+					self.tokens.push(Self::produce_literal(buf, &mut shifter));
 					return Ok(());
 				} else if decimal_place {
 					return Err(Error::MultipleDecimalPlaces);
 				}
 				decimal_place = true;
+				let _ = self.input.next();
+				continue;
 			}
 
+			if decimal_place {
+				shifter -= 1;
+			}
 			buf.push(*next);
 			let _ = self.input.next();
 		}
 	}
+
+	fn produce_literal(buf: String, shifter: &mut i128) -> Token {
+		let value: u128;
+		let mut nums: Chars<'_> = buf.chars();
+		for index in (0..buf.len()).rev() {
+			let Some(num) = nums.nth(index) else {
+				unsafe { unreachable_unchecked(); }
+			};
+			match num {
+				'.' => continue,
+				'0' => *shifter += 1,
+				_ => break,
+			}
+		}
+		// the only chars added to the string were numbers
+		unsafe {
+			value = buf.parse::<u128>().unwrap_unchecked();
+		};
+		return Token::Literal(value, *shifter);
+	} 
+
 }

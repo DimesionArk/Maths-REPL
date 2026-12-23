@@ -20,14 +20,14 @@ fn independents_test() {
 	assert_eq!(
 		values,
 		vec![
-			FuncCall(String::from("f"), vec![Literal(2.0)],),
-			Literal(1.0),
+			FuncCall(Box::new(interface.functions[0].clone()), vec![Literal(2, 0)],),
+			Literal(1, 0),
 			VarRef(String::from("a")),
 			Pi,
 			EulersNumber,
 			ImaginaryNumber,
-			Primary(Box::new(Literal(1.0))),
-			Unary(Box::new(Literal(4.0)))
+			Primary(Box::new(Literal(1, 0))),
+			Unary(Box::new(Literal(4, 0)))
 		]
 	);
 }
@@ -41,26 +41,26 @@ fn term_test() {
 
 	let mut parser: Parser = Parser {
 		tokens,
-		exprs: vec![Literal(3.0)],
+		exprs: vec![Literal(3, 0)],
 		local: 1,
 	};
 
 	let expr: Expr = parser.parse_term_rhs().unwrap();
 
-	assert_eq!(expr, Add(Box::new(Literal(3.0)), Box::new(Literal(2.0))));
+	assert_eq!(expr, Add(Box::new(Literal(3, 0)), Box::new(Literal(2, 0))));
 
 	let equation: &str = "3 - 2";
 	let tokens: Vec<Token> = interface.tokenise(equation).unwrap();
 
 	let mut parser: Parser = Parser {
 		tokens,
-		exprs: vec![Literal(3.0)],
+		exprs: vec![Literal(3, 0)],
 		local: 1,
 	};
 
 	let expr: Expr = parser.parse_term_rhs().unwrap();
 
-	assert_eq!(expr, Sub(Box::new(Literal(3.0)), Box::new(Literal(2.0))));
+	assert_eq!(expr, Sub(Box::new(Literal(3, 0)), Box::new(Literal(2, 0))));
 }
 
 #[test]
@@ -73,43 +73,43 @@ fn term_simplify() {
 	let mut parser: Parser = Parser::new(tokens);
 	let expr: Expr = parser.parse().unwrap();
 
-	assert_eq!(expr, Sub(Box::new(Literal(3.0)), Box::new(Literal(4.0))),);
+	assert_eq!(expr, Sub(Box::new(Literal(3, 0)), Box::new(Literal(4, 0))),);
 
 	let equation: &str = "3 - + 4";
 	let tokens: Vec<Token> = interface.tokenise(equation).unwrap();
 
 	let mut parser: Parser = Parser {
 		tokens,
-		exprs: vec![Literal(3.0)],
+		exprs: vec![Literal(3, 0)],
 		local: 1,
 	};
 	let expr: Expr = parser.parse_term_rhs().unwrap();
 
-	assert_eq!(expr, Sub(Box::new(Literal(3.0)), Box::new(Literal(4.0))),);
+	assert_eq!(expr, Sub(Box::new(Literal(3 ,0)), Box::new(Literal(4, 0))),);
 
 	let equation: &str = "3 - - 4";
 	let tokens: Vec<Token> = interface.tokenise(equation).unwrap();
 
 	let mut parser: Parser = Parser {
 		tokens,
-		exprs: vec![Literal(3.0)],
+		exprs: vec![Literal(3, 0)],
 		local: 1,
 	};
 	let expr: Expr = parser.parse_term_rhs().unwrap();
 
-	assert_eq!(expr, Add(Box::new(Literal(3.0)), Box::new(Literal(4.0))));
+	assert_eq!(expr, Add(Box::new(Literal(3,0)), Box::new(Literal(4, 0))));
 
 	let equation: &str = "3 + + 4";
 	let tokens: Vec<Token> = interface.tokenise(equation).unwrap();
 
 	let mut parser: Parser = Parser {
 		tokens,
-		exprs: vec![Literal(3.0)],
+		exprs: vec![Literal(3, 0)],
 		local: 1,
 	};
 	let expr: Expr = parser.parse_term_rhs().unwrap();
 
-	assert_eq!(expr, Add(Box::new(Literal(3.0)), Box::new(Literal(4.0))));
+	assert_eq!(expr, Add(Box::new(Literal(3, 0)), Box::new(Literal(4, 0))));
 }
 
 #[test]
@@ -121,26 +121,26 @@ fn factor_test() {
 
 	let mut parser: Parser = Parser {
 		tokens,
-		exprs: vec![Literal(3.0)],
+		exprs: vec![Literal(3, 0)],
 		local: 1,
 	};
 
 	let expr: Expr = parser.parse_factor_rhs().unwrap();
 
-	assert_eq!(expr, Mul(Box::new(Literal(3.0)), Box::new(Literal(2.0))));
+	assert_eq!(expr, Mul(Box::new(Literal(3, 0)), Box::new(Literal(2, 0))));
 
 	let equation: &str = "3 / 2";
 	let tokens: Vec<Token> = interface.tokenise(equation).unwrap();
 
 	let mut parser: Parser = Parser {
 		tokens,
-		exprs: vec![Literal(3.0)],
+		exprs: vec![Literal(3, 0)],
 		local: 1,
 	};
 
 	let expr: Expr = parser.parse_factor_rhs().unwrap();
 
-	assert_eq!(expr, Div(Box::new(Literal(3.0)), Box::new(Literal(2.0))));
+	assert_eq!(expr, Div(Box::new(Literal(3, 0)), Box::new(Literal(2, 0))));
 }
 
 #[test]
@@ -152,7 +152,7 @@ fn mul_shorthand() {
 
 	let mut parser: Parser = Parser {
 		tokens,
-		exprs: vec![Literal(3.0)],
+		exprs: vec![Literal(3, 0)],
 		local: 1,
 	};
 
@@ -161,8 +161,8 @@ fn mul_shorthand() {
 	assert_eq!(
 		expr,
 		Mul(
-			Box::new(Literal(3.0)),
-			Box::new(Primary(Box::new(Literal(1.0))))
+			Box::new(Literal(3, 0)),
+			Box::new(Primary(Box::new(Literal(1, 0))))
 		)
 	);
 
@@ -171,7 +171,7 @@ fn mul_shorthand() {
 
 	let mut parser: Parser = Parser {
 		tokens,
-		exprs: vec![Literal(3.0)],
+		exprs: vec![Literal(3, 0)],
 		local: 1,
 	};
 
@@ -179,7 +179,7 @@ fn mul_shorthand() {
 
 	assert_eq!(
 		expr,
-		Mul(Box::new(Literal(3.0)), Box::new(Sine(Box::new(Pi))))
+		Mul(Box::new(Literal(3, 0)), Box::new(Sine(Box::new(Pi))))
 	);
 }
 
@@ -192,13 +192,13 @@ fn exponent_test() {
 
 	let mut parser: Parser = Parser {
 		tokens,
-		exprs: vec![Literal(3.0)],
+		exprs: vec![Literal(3, 0)],
 		local: 1,
 	};
 
 	let expr: Expr = parser.parse_exponent_rhs().unwrap();
 
-	assert_eq!(expr, Power(Box::new(Literal(3.0)), Box::new(Literal(2.0))));
+	assert_eq!(expr, Power(Box::new(Literal(3, 0)), Box::new(Literal(2, 0))));
 }
 
 #[test]
@@ -211,7 +211,7 @@ fn primary_test() {
 	let mut parser: Parser = Parser::new(tokens);
 	let expr: Expr = parser.parse_primary().unwrap();
 
-	assert_eq!(expr, Primary(Box::new(Literal(3.0)),),);
+	assert_eq!(expr, Primary(Box::new(Literal(3, 0)),),);
 }
 
 #[test]
@@ -227,8 +227,8 @@ fn alt_mul_shorthand() {
 	assert_eq!(
 		expr,
 		Mul(
-			Box::new(Primary(Box::new(Literal(3.0)))),
-			Box::new(Literal(3.0))
+			Box::new(Primary(Box::new(Literal(3, 0)))),
+			Box::new(Literal(3, 0))
 		)
 	);
 
@@ -241,8 +241,8 @@ fn alt_mul_shorthand() {
 	assert_eq!(
 		expr,
 		Mul(
-			Box::new(Root(Box::new(Literal(2.0)), Box::new(Literal(4.0)))),
-			Box::new(Literal(2.0)),
+			Box::new(Root(Box::new(Literal(2, 0)), Box::new(Literal(4, 0)))),
+			Box::new(Literal(2, 0)),
 		),
 	);
 }
@@ -261,12 +261,12 @@ fn predefined_func_test() {
 		expr,
 		Sine(Box::new(Cosine(Box::new(Tangent(Box::new(ArcSine(
 			Box::new(ArcCosine(Box::new(ArcTangent(Box::new(Log(
-				Box::new(Literal(2.0)),
+				Box::new(Literal(2, 0)),
 				Box::new(Log(
 					Box::new(EulersNumber),
 					Box::new(Abs(Box::new(Root(
-						Box::new(Literal(2.0)),
-						Box::new(Root(Box::new(Literal(2.0)), Box::new(Literal(4.0))))
+						Box::new(Literal(2, 0)),
+						Box::new(Root(Box::new(Literal(2, 0)), Box::new(Literal(4, 0))))
 					))))
 				))
 			))))))
@@ -287,8 +287,8 @@ fn order_add_mul() {
 	assert_eq!(
 		expr,
 		Add(
-			Box::new(Literal(3.0)),
-			Box::new(Mul(Box::new(Literal(2.0)), Box::new(Literal(4.0)))),
+			Box::new(Literal(3, 0)),
+			Box::new(Mul(Box::new(Literal(2, 0)), Box::new(Literal(4, 0)))),
 		)
 	);
 
@@ -301,8 +301,8 @@ fn order_add_mul() {
 	assert_eq!(
 		expr,
 		Add(
-			Box::new(Mul(Box::new(Literal(2.0)), Box::new(Literal(4.0)))),
-			Box::new(Literal(3.0)),
+			Box::new(Mul(Box::new(Literal(2, 0)), Box::new(Literal(4, 0)))),
+			Box::new(Literal(3, 0)),
 		)
 	);
 }
@@ -320,8 +320,8 @@ fn order_mul_unary() {
 	assert_eq!(
 		expr,
 		Mul(
-			Box::new(Unary(Box::new(Literal(3.0)))),
-			Box::new(Literal(2.0))
+			Box::new(Unary(Box::new(Literal(3, 0)))),
+			Box::new(Literal(2, 0))
 		)
 	);
 
@@ -334,8 +334,8 @@ fn order_mul_unary() {
 	assert_eq!(
 		expr,
 		Mul(
-			Box::new(Literal(2.0)),
-			Box::new(Unary(Box::new(Literal(3.0)))),
+			Box::new(Literal(2, 0)),
+			Box::new(Unary(Box::new(Literal(3, 0)))),
 		),
 	);
 }
@@ -353,8 +353,8 @@ fn order_unary_exponent() {
 	assert_eq!(
 		expr,
 		Unary(Box::new(Power(
-			Box::new(Literal(3.0)),
-			Box::new(Literal(2.0))
+			Box::new(Literal(3, 0)),
+			Box::new(Literal(2, 0))
 		)))
 	);
 
@@ -367,8 +367,8 @@ fn order_unary_exponent() {
 	assert_eq!(
 		expr,
 		Power(
-			Box::new(Literal(3.0)),
-			Box::new(Unary(Box::new(Literal(2.0)))),
+			Box::new(Literal(3, 0)),
+			Box::new(Unary(Box::new(Literal(2, 0)))),
 		),
 	);
 }
@@ -387,8 +387,8 @@ fn order_add_funcref() {
 	assert_eq!(
 		expr,
 		Add(
-			Box::new(Literal(1.0)),
-			Box::new(FuncCall("f".to_string(), vec![Literal(2.0)]))
+			Box::new(Literal(1, 0)),
+			Box::new(FuncCall(Box::new(interface.functions[0].clone()), vec![Literal(2, 0)]))
 		)
 	);
 }
@@ -413,10 +413,10 @@ fn parse_rhs_errors() {
 
 	assert_eq!(error, Error::ExpectedMoreTokens);
 
-	let mut parser: Parser = Parser::new(vec![Token::Literal(2.0)]);
+	let mut parser: Parser = Parser::new(vec![Token::Literal(2, 0)]);
 	let error: Error = parser.parse_rhs().unwrap_err();
 
-	assert_eq!(error, Error::UnexpectedToken(Token::Literal(2.0)));
+	assert_eq!(error, Error::UnexpectedToken(Token::Literal(2, 0)));
 }
 
 #[test]
@@ -460,8 +460,8 @@ fn parse_factor_rhs_errors() {
 
 	assert_eq!(error, Error::IncompleteExpression(Token::RBrace));
 
-	let mut parser: Parser = Parser::new(vec![Token::Literal(2.0)]);
-	parser.exprs.push(Literal(7.0));
+	let mut parser: Parser = Parser::new(vec![Token::Literal(2, 0)]);
+	parser.exprs.push(Literal(7, 0));
 	let error: Error = parser.parse_factor_rhs().unwrap_err();
 
 	assert_eq!(error, Error::UnunifiedEquation);
@@ -523,7 +523,7 @@ fn parse_function_errors() {
 	let mut parser: Parser = Parser::new(vec![
 		Token::Logarithm,
 		Token::LCurlyBrace,
-		Token::Literal(2.0),
+		Token::Literal(2, 0),
 	]);
 	let error: Error = parser.parse_function().unwrap_err();
 
@@ -539,7 +539,7 @@ fn parse_function_errors() {
 
 	assert_eq!(error, Error::MissingExpression);
 
-	let mut parser: Parser = Parser::new(vec![Token::Sine, Token::LBrace, Token::Literal(2.0)]);
+	let mut parser: Parser = Parser::new(vec![Token::Sine, Token::LBrace, Token::Literal(2, 0)]);
 	let error: Error = parser.parse_function().unwrap_err();
 
 	assert_eq!(error, Error::MissingToken(Token::RBrace));
@@ -563,7 +563,7 @@ fn parse_custom_function_errors() {
 
 	assert_eq!(error, Error::MissingExpression);
 
-	let mut parser: Parser = Parser::new(vec![Token::Literal(2.0)]);
+	let mut parser: Parser = Parser::new(vec![Token::Literal(2, 0)]);
 	let error: Error = parser.parse_custom_function(func).unwrap_err();
 
 	assert_eq!(error, Error::MissingToken(Token::RBrace));
@@ -574,30 +574,30 @@ fn parse_custom_function_errors() {
 		equation: Expr::ImaginaryNumber,
 	};
 
-	let mut parser: Parser = Parser::new(vec![Token::Literal(2.0)]);
+	let mut parser: Parser = Parser::new(vec![Token::Literal(2, 0)]);
 	let error: Error = parser.parse_custom_function(func.clone()).unwrap_err();
 
 	assert_eq!(error, Error::MissingExpression);
 
 	// Second loop checks
 
-	let mut parser: Parser = Parser::new(vec![Token::Literal(2.0), Token::Comma, Token::RBrace]);
+	let mut parser: Parser = Parser::new(vec![Token::Literal(2, 0), Token::Comma, Token::RBrace]);
 	let error: Error = parser.parse_custom_function(func.clone()).unwrap_err();
 
 	assert_eq!(error, Error::MissingExpression);
 
-	let mut parser: Parser = Parser::new(vec![Token::Literal(2.0), Token::Comma, Token::Comma]);
+	let mut parser: Parser = Parser::new(vec![Token::Literal(2, 0), Token::Comma, Token::Comma]);
 	let error: Error = parser.parse_custom_function(func.clone()).unwrap_err();
 
 	assert_eq!(error, Error::MissingExpression);
 
 	let mut parser: Parser =
-		Parser::new(vec![Token::Literal(2.0), Token::Comma, Token::Literal(2.0)]);
+		Parser::new(vec![Token::Literal(2, 0), Token::Comma, Token::Literal(2, 0)]);
 	let error: Error = parser.parse_custom_function(func.clone()).unwrap_err();
 
 	assert_eq!(error, Error::MissingToken(Token::RBrace));
 
-	let mut parser: Parser = Parser::new(vec![Token::Literal(2.0), Token::RBrace]);
+	let mut parser: Parser = Parser::new(vec![Token::Literal(2, 0), Token::RBrace]);
 	let error: Error = parser.parse_custom_function(func).unwrap_err();
 
 	assert_eq!(error, Error::WrongNumberOfParams(2, 1));
@@ -610,7 +610,7 @@ fn parse_primary_errors() {
 
 	assert_eq!(error, Error::MissingExpression);
 
-	let mut parser: Parser = Parser::new(vec![Token::LBrace, Token::Literal(2.0)]);
+	let mut parser: Parser = Parser::new(vec![Token::LBrace, Token::Literal(2, 0)]);
 	let error: Error = parser.parse_primary().unwrap_err();
 
 	assert_eq![error, Error::MissingToken(Token::RBrace)];
