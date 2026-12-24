@@ -1,10 +1,12 @@
-use std::{hint::unreachable_unchecked, ops};
+use std::{hint::unreachable_unchecked, ops, str::Chars};
+
+use crate::Expr::Literal;
 
 use super::{CONFIG, Error, Function};
 
 use serde::{Deserialize, Serialize};
 
-macro_rules! op_parse_sides {
+macro_rules! parse_op_sides {
 	($lhs:expr, $rhs:expr, $type:path) => {
 		if let Self::Literal(val, shift) = $lhs {
 			(val, shift)
@@ -38,6 +40,28 @@ macro_rules! merge_sides {
 
 		return $e;
 	}};
+}
+
+#[inline]
+pub fn produce_literal(buf: String, shift: i128) -> (u128, i128) {
+	let mut shifted_by: usize = 0;
+	let mut nums: Chars<'_> = buf.chars();
+	loop {
+		match nums.next_back() {
+			None => return (0, 0),
+			Some('0') => shifted_by += 1,
+			_ => break,
+		}
+	}
+
+	let val: u128;
+	// the only chars added to the string were numbers
+	unsafe {
+		val = buf[..buf.len() - shifted_by]
+			.parse::<u128>()
+			.unwrap_unchecked();
+	}
+	return (val, shift + shifted_by as i128);
 }
 
 /// The `Expr` enum represents the different types of expressions that can be parsed from a mathematical equation.
@@ -78,8 +102,8 @@ impl ops::Add for Expr {
 	type Output = Expr;
 
 	fn add(self, rhs: Self) -> Self::Output {
-		let mut lhs_vals: (u128, i128) = op_parse_sides!(self, rhs, Expr::Add);
-		let mut rhs_vals: (u128, i128) = op_parse_sides!(rhs, self, Expr::Add);
+		let mut lhs_vals: (u128, i128) = parse_op_sides!(self, rhs, Expr::Add);
+		let mut rhs_vals: (u128, i128) = parse_op_sides!(rhs, self, Expr::Add);
 		normalise_shifter(&mut lhs_vals, &mut rhs_vals);
 
 		Self::Literal(lhs_vals.0 + rhs_vals.0, lhs_vals.1)
@@ -90,8 +114,8 @@ impl ops::Sub for Expr {
 	type Output = Expr;
 
 	fn sub(self, rhs: Self) -> Self::Output {
-		let mut lhs_vals: (u128, i128) = op_parse_sides!(self, rhs, Expr::Sub);
-		let mut rhs_vals: (u128, i128) = op_parse_sides!(rhs, self, Expr::Sub);
+		let mut lhs_vals: (u128, i128) = parse_op_sides!(self, rhs, Expr::Sub);
+		let mut rhs_vals: (u128, i128) = parse_op_sides!(rhs, self, Expr::Sub);
 		normalise_shifter(&mut lhs_vals, &mut rhs_vals);
 
 		Self::Literal(lhs_vals.0 + rhs_vals.0, lhs_vals.1)
@@ -102,8 +126,8 @@ impl ops::Mul for Expr {
 	type Output = Expr;
 
 	fn mul(self, rhs: Self) -> Self::Output {
-		let lhs_vals: (u128, i128) = op_parse_sides!(self, rhs, Expr::Mul);
-		let rhs_vals: (u128, i128) = op_parse_sides!(rhs, self, Expr::Mul);
+		let lhs_vals: (u128, i128) = parse_op_sides!(self, rhs, Expr::Mul);
+		let rhs_vals: (u128, i128) = parse_op_sides!(rhs, self, Expr::Mul);
 
 		Self::Literal(lhs_vals.0 * rhs_vals.0, lhs_vals.1 + rhs_vals.1)
 	}
@@ -113,17 +137,49 @@ impl ops::Div for Expr {
 	type Output = Expr;
 
 	fn div(self, rhs: Self) -> Self::Output {
-		let lhs_vals: (u128, i128) = op_parse_sides!(self, rhs, Expr::Div);
-		let rhs_vals: (u128, i128) = op_parse_sides!(rhs, self, Expr::Div);
+		let lhs_vals: (u128, i128) = parse_op_sides!(self, rhs, Expr::Div);
+		let rhs_vals: (u128, i128) = parse_op_sides!(rhs, self, Expr::Div);
 
-		Self::Literal(lhs_vals.0 / rhs_vals.0, lhs_vals.1 - rhs_vals.1)
+		if lhs_vals.0 % rhs_vals.0 == 0 {
+			return Self::Literal(lhs_vals.0 / rhs_vals.0, lhs_vals.1 - rhs_vals.1);
+		}
+
+		let mut shift: i128 = lhs_vals.1 - rhs_vals.1;
+		let num: u128 = match shift {
+			0..7 => {
+				let val: u128 = lhs_vals.0 * (10 as u128).pow(shift as u32);
+				shift = 0;
+				val
+			},
+			7..=i128::MAX => {
+				let val: u128 = lhs_vals.0 * (10 as u128).pow(7);
+				shift -= 7;
+				val
+			},
+			_ => {
+				let divisor: u128 = GDC(lhs_vals.0, rhs_vals.0);
+				return Self::Div(
+					Box::new(Self::Literal(lhs_vals.0 / divisor, 0)),
+					Box::new(Literal(rhs_vals.0 / divisor, -shift)),
+				);
+			},
+		};
+
+		let divisor: u128 = GDC(num, rhs_vals.0);
+		let num: u128 = num / divisor;
+		let val: (u128, i128) = produce_literal(num.to_string(), shift);
+
+		Self::Div(
+			Box::new(Self::Literal(val.0, val.1)),
+			Box::new(Literal(rhs_vals.0 / divisor, 0)),
+		)
 	}
 }
 
 impl Expr {
 	pub(crate) fn pow(self, rhs: Self) -> Expr {
-		let lhs_vals: (u128, i128) = op_parse_sides!(self, rhs, Expr::Power);
-		let rhs_vals: (u128, i128) = op_parse_sides!(rhs, self, Expr::Power);
+		let lhs_vals: (u128, i128) = parse_op_sides!(self, rhs, Expr::Power);
+		let rhs_vals: (u128, i128) = parse_op_sides!(rhs, self, Expr::Power);
 
 		// must turn into u32 as valuse higher than that would cause an overflow
 		let Ok(pow1) = rhs_vals.0.try_into() else {
@@ -148,23 +204,23 @@ impl Expr {
 			Self::Power(lhs, rhs) => merge_sides!(lhs, rhs, Self::Power, [a, b: a.pow(b)]),
 			Self::Unary(expr) => return Self::Unary(Box::new(expr.reduce())),
 			Self::FuncCall(_, _) => return self.reduce_function(),
-			Self::Root(base, expr) => (),
-			Self::Log(base, expr) => (),
-			Self::Sine(expr) => (),
-			Self::Cosine(expr) => (),
-			Self::Tangent(expr) => (),
-			Self::ArcSine(expr) => (),
-			Self::ArcCosine(expr) => (),
-			Self::ArcTangent(expr) => (),
-			Self::Abs(expr) => (),
-			Self::Factorial(expr) => (),
-			Self::Primary(expr) => (),
-			Self::Literal(_, _) => return self,
-			Self::VarRef(_) => return self,
-			Self::Pi => return self,
-			Self::EulersNumber => return self,
-			Self::ImaginaryNumber => return self,
-			Self::Equals(lhs, rhs) => (),
+			// Self::Root(base, expr) => (),
+			// Self::Log(base, expr) => (),
+			// Self::Sine(expr) => (),
+			// Self::Cosine(expr) => (),
+			// Self::Tangent(expr) => (),
+			// Self::ArcSine(expr) => (),
+			// Self::ArcCosine(expr) => (),
+			// Self::ArcTangent(expr) => (),
+			// Self::Abs(expr) => (),
+			// Self::Factorial(expr) => (),
+			// Self::Primary(expr) => (),
+			// Self::Literal(_, _) => return self,
+			// Self::VarRef(_) => return self,
+			// Self::Pi => return self,
+			// Self::EulersNumber => return self,
+			// Self::ImaginaryNumber => return self,
+			// Self::Equals(lhs, rhs) => (),
 			// true checks to be added
 			Self::GreaterThan(lhs, rhs) => {
 				return Self::GreaterThan(Box::new(lhs.reduce()), Box::new(rhs.reduce()));
@@ -172,6 +228,7 @@ impl Expr {
 			Self::LessThan(lhs, rhs) => {
 				return Self::LessThan(Box::new(lhs.reduce()), Box::new(rhs.reduce()));
 			},
+			_ => (),
 		}
 		return Self::ImaginaryNumber;
 	}
@@ -248,24 +305,18 @@ impl Expr {
 			),
 			Self::Sine(expr) => Self::Sine(Box::new(expr.find_variables(param_names, params)?)),
 			Self::Cosine(expr) => Self::Cosine(Box::new(expr.find_variables(param_names, params)?)),
-			Self::Tangent(expr) => {
-				Self::Tangent(Box::new(expr.find_variables(param_names, params)?))
-			},
-			Self::ArcSine(expr) => {
-				Self::ArcSine(Box::new(expr.find_variables(param_names, params)?))
-			},
-			Self::ArcCosine(expr) => {
-				Self::ArcCosine(Box::new(expr.find_variables(param_names, params)?))
-			},
-			Self::ArcTangent(expr) => {
-				Self::ArcTangent(Box::new(expr.find_variables(param_names, params)?))
-			},
-			Self::Factorial(expr) => {
-				Self::Factorial(Box::new(expr.find_variables(param_names, params)?))
-			},
-			Self::Primary(expr) => {
-				Self::Primary(Box::new(expr.find_variables(param_names, params)?))
-			},
+			Self::Tangent(expr) =>
+				Self::Tangent(Box::new(expr.find_variables(param_names, params)?)),
+			Self::ArcSine(expr) =>
+				Self::ArcSine(Box::new(expr.find_variables(param_names, params)?)),
+			Self::ArcCosine(expr) =>
+				Self::ArcCosine(Box::new(expr.find_variables(param_names, params)?)),
+			Self::ArcTangent(expr) =>
+				Self::ArcTangent(Box::new(expr.find_variables(param_names, params)?)),
+			Self::Factorial(expr) =>
+				Self::Factorial(Box::new(expr.find_variables(param_names, params)?)),
+			Self::Primary(expr) =>
+				Self::Primary(Box::new(expr.find_variables(param_names, params)?)),
 			Self::Pi | Self::EulersNumber | Self::ImaginaryNumber => self,
 			_ => return Err(Error::UnexpectedExpr(self)),
 		})
@@ -281,6 +332,18 @@ fn normalise_shifter(lhs: &mut (u128, i128), rhs: &mut (u128, i128)) {
 	} else if dif < 0 {
 		rhs.0 *= 10 ^ dif as u128;
 	}
+}
+
+fn GDC(x: u128, y: u128) -> u128 {
+	// Euclid's GDC algorithem
+	let mut x: u128 = x;
+	let mut y: u128 = y;
+	while y != 0 {
+		let t: u128 = y;
+		y = x % t;
+		x = t;
+	}
+	x
 }
 
 // macro_rules! interpret {

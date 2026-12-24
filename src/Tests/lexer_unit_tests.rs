@@ -40,9 +40,9 @@ fn idividual_token_test() {
 
 #[test]
 fn literal_test() {
-	for n in 0..=99999 {
-		for shift in 0..=7 {
-			let num: f64 = f64::from(n) / f64::from(10 ^ shift);
+	for n in 1..=99 {
+		for shift in 0..=14 {
+			let num: f64 = f64::from(n) * f64::from(10).powf((shift - 7) as f64);
 			let input: String = num.to_string();
 			let funcs: Vec<Function> = Vec::new();
 			let mut lexer: Lexer = Lexer::new(&input, &funcs);
@@ -53,9 +53,26 @@ fn literal_test() {
 			let Some(Literal(val, shifter)) = lexer.tokens.pop() else {
 				unreachable!()
 			};
-			let output: f64 = val as f64 * shifter as f64;
 
-			assert_eq!(num, output);
+			println!("{}, {}, {}, {}, {}", input, n, shift - 7, val, shifter);
+
+			let mut val: String = val.to_string();
+			let mut zeros: String = String::new();
+			if shifter < 0 {
+				for _ in 1..=(-shifter - (val.len() - 1) as i128) {
+					zeros.push('0');
+				}
+				val = zeros + val.as_str();
+				let i: usize = (val.len() as i128 + shifter) as usize;
+				val.insert(i, '.');
+			} else if shifter > 0 {
+				for _ in 1..=shifter {
+					zeros.push('0');
+				}
+				val = val + zeros.as_str();
+			}
+
+			assert_eq!(input, val)
 		}
 	}
 }

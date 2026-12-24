@@ -1,5 +1,5 @@
-use super::Expr::*;
-use super::*;
+use super::Expr::{self, *};
+use super::{Error, Function, Parser};
 use crate::Interface;
 use crate::Token;
 

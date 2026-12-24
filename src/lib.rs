@@ -8,7 +8,12 @@ mod settings;
 pub use crate::interpreter::Expr;
 pub use crate::lexer::Token;
 pub use crate::settings::{
-	AngleUnit, CONFIG, OutputType, delete_eviroment, get_saved_settings, load_enviroment,
+	AngleUnit,
+	CONFIG,
+	OutputType,
+	delete_eviroment,
+	get_saved_settings,
+	load_enviroment,
 	save_settings,
 };
 

@@ -50,7 +50,6 @@
 #[cfg(test)]
 #[path = "Tests/parser_unit_tests.rs"]
 mod parser_unit_tests;
-
 use super::{Error, Expr, Function, Token};
 
 /// The `parser` Struct is the main struct of the parser module; used to parse
@@ -370,14 +369,13 @@ impl Parser {
 				| Token::Pi => {
 					continued = true;
 				},
-				_ => {
+				_ =>
 					if next.is_a_fuction() {
 						continued = true;
 					} else {
 						self.exprs.push(rhs);
 						rhs = self.parse_rhs()?;
-					}
-				},
+					},
 			};
 		}
 
@@ -387,17 +385,15 @@ impl Parser {
 			lhs = self.exprs.pop().unwrap_unchecked();
 		};
 		let expr: Expr = match operator_token {
-			Token::Mul | Token::LBrace | Token::VarRef(_) => {
-				Expr::Mul(Box::new(lhs), Box::new(rhs))
-			},
+			Token::Mul | Token::LBrace | Token::VarRef(_) =>
+				Expr::Mul(Box::new(lhs), Box::new(rhs)),
 			Token::Div => Expr::Div(Box::new(lhs), Box::new(rhs)),
-			_ => {
+			_ =>
 				if operator_token.is_a_fuction() {
 					Expr::Mul(Box::new(lhs), Box::new(rhs))
 				} else {
 					return Err(Error::UnunifiedEquation);
-				}
-			},
+				},
 		};
 
 		if continued {
@@ -663,13 +659,12 @@ impl Parser {
 		};
 
 		match self._parse() {
-			Err(Error::UnexpectedToken(token)) => {
+			Err(Error::UnexpectedToken(token)) =>
 				if closer == token {
 					self.local += 1;
 				} else {
 					return Err(Error::UnexpectedToken(token));
-				}
-			},
+				},
 			Err(error) => return Err(error),
 			Ok(_) => return Err(Error::MissingToken(Token::RBrace)),
 		}
