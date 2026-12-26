@@ -1,6 +1,5 @@
 use super::Token::*;
 use super::*;
-use crate::Interface;
 use crate::interpreter::Expr;
 
 // no need to check combinations of tokens, as the code is such that each
@@ -9,9 +8,8 @@ use crate::interpreter::Expr;
 #[test]
 fn idividual_token_test() {
 	let items: &str = "+-*/!^,=<>_(){}[]|";
-	let funcs: Vec<Function> = Vec::new();
-	let mut lexer: Lexer = Lexer::new(items, &funcs);
-	let tokens: Vec<Token> = lexer.tokenise().unwrap();
+	let mut lexer: Lexer = Lexer::new(&[]);
+	let tokens: Vec<Token> = lexer.tokenise(items).unwrap();
 
 	assert_eq!(
 		tokens,
@@ -40,21 +38,18 @@ fn idividual_token_test() {
 
 #[test]
 fn literal_test() {
-	for n in 1..=99 {
+	for n in 1..=9999 {
 		for shift in 0..=14 {
 			let num: f64 = f64::from(n) * f64::from(10).powf((shift - 7) as f64);
 			let input: String = num.to_string();
-			let funcs: Vec<Function> = Vec::new();
-			let mut lexer: Lexer = Lexer::new(&input, &funcs);
-			let _ = lexer.lex_literal().unwrap();
+			let mut lexer: Lexer = Lexer::new(&[]);
+			let _ = lexer.lex_literal(&mut Buffer::from(input.as_str())).unwrap();
 
 			assert_eq!(lexer.tokens.len(), 1);
 
 			let Some(Literal(val, shifter)) = lexer.tokens.pop() else {
 				unreachable!()
-			};
-
-			println!("{}, {}, {}, {}, {}", input, n, shift - 7, val, shifter);
+			};			
 
 			let mut val: String = val.to_string();
 			let mut zeros: String = String::new();
@@ -64,9 +59,9 @@ fn literal_test() {
 				}
 				val = zeros + val.as_str();
 				let i: usize = (val.len() as i128 + shifter) as usize;
-				val.insert(i, '.');
+				val.insert(i , '.');
 			} else if shifter > 0 {
-				for _ in 1..=shifter {
+				for _ in 1..=shifter  {
 					zeros.push('0');
 				}
 				val = val + zeros.as_str();
@@ -79,16 +74,14 @@ fn literal_test() {
 
 #[test]
 fn predefined_func_var_test() {
-	let items: String = String::from(
-		"e, PI, Pi, pi, i, sqrt, rt, ln, log, sin, cos, tan, arcsin, 
-    arccos, arctan, abs",
-	);
-	let funcs: Vec<Function> = Vec::new();
-	let mut lexer: Lexer = Lexer::new(&items, &funcs);
+	let items: &str = "e, PI, Pi, pi, i, sqrt, rt, ln, log, sin, cos, tan, arcsin, 
+    arccos, arctan, abs";
+	let mut lexer: Lexer = Lexer::new(&[]);
+	let mut buf: Buffer<'_> = Buffer::from(items);
 
 	for _ in 0..16 {
-		lexer.lex_alphabetic_token();
-		let _ = lexer.input.next();
+		lexer.lex_alphabetic_token(&mut buf);
+		let _ = buf.next();
 	}
 
 	assert_eq!(
@@ -116,38 +109,39 @@ fn predefined_func_var_test() {
 
 #[test]
 fn custom_func_test() {
-	let mut interface: Interface = Interface::new();
-	interface.add_function("".to_string(), vec!["x".to_string()], Expr::ImaginaryNumber);
+	let mut func: Function = Function { name: "".to_string(), params: vec!["x".to_string()], equation: Expr::ImaginaryNumber };
 	for letter in ('A'..='Z').chain('a'..'e').chain('f'..'i').chain('j'..'z') {
 		let name: String = letter.to_string();
-		interface.functions[0].name = name.clone();
-		let tokens: Vec<Token> = interface.tokenise(&name).unwrap();
+		func.name = name.clone();
+		let functions: &[Function; 1] = &[func.clone()];
+		let tokens: Vec<Token> = {
+			let mut  lexer = Lexer::new(functions);
+			lexer.tokenise(&name).unwrap()
+		};
 
-		assert_eq!(tokens, vec![FuncRef(interface.get_functions()[0].clone()),],);
+		assert_eq!(tokens, vec![FuncRef(func.clone())]);
 	}
 }
 
 #[test]
 fn custom_var_test() {
-	let funcs: Vec<Function> = Vec::new();
+	let funcs: &[Function; 0] = &[];
 	for letter in ('A'..='Z').chain('a'..'e').chain('f'..'i').chain('j'..'z') {
 		let var: String = letter.to_string();
-		let mut lexer: Lexer = Lexer::new(&var, &funcs);
-		lexer.lex_alphabetic_token();
+		let mut lexer: Lexer = Lexer::new(funcs);
+		lexer.lex_alphabetic_token(&mut Buffer::from(var.as_str()));
 
 		assert_eq!(lexer.tokens.clone(), vec![VarRef(var.clone())]);
 
 		lexer.tokens.clear();
 		let var: String = format!("{}1", letter);
-		lexer.input = Buffer::from(var.as_str());
-		lexer.lex_alphabetic_token();
+		lexer.lex_alphabetic_token(&mut Buffer::from(var.as_str()));
 
 		assert_eq!(lexer.tokens.clone(), vec![VarRef(var.clone())]);
 
 		lexer.tokens.clear();
 		let var = "a12".to_string();
-		lexer.input = Buffer::from(var.as_str());
-		lexer.lex_alphabetic_token();
+		lexer.lex_alphabetic_token(&mut Buffer::from(var.as_str()));
 
 		assert_eq!(lexer.tokens.clone(), vec![VarRef(var.clone())])
 	}
@@ -156,10 +150,9 @@ fn custom_var_test() {
 #[test]
 fn unexpected_char() {
 	let item: String = ";".to_string();
-	let funcs: Vec<Function> = Vec::new();
-	let mut lexer: Lexer = Lexer::new(&item, &funcs);
+	let mut lexer: Lexer = Lexer::new( &[]);
 
-	let error: Error = lexer.tokenise().unwrap_err();
+	let error: Error = lexer.tokenise(&item).unwrap_err();
 
 	assert_eq!(error, Error::UnexpectedChar(';'));
 }
@@ -167,10 +160,10 @@ fn unexpected_char() {
 #[test]
 fn multiple_decimal_places() {
 	let item: String = "3.1.4".to_string();
-	let funcs: Vec<Function> = Vec::new();
-	let mut lexer: Lexer = Lexer::new(&item, &funcs);
+	
+	let mut lexer: Lexer = Lexer::new(&[]);
 
-	let error: Error = lexer.tokenise().unwrap_err();
+	let error: Error = lexer.tokenise(&item).unwrap_err();
 
 	assert_eq!(error, Error::MultipleDecimalPlaces);
 }
@@ -178,10 +171,9 @@ fn multiple_decimal_places() {
 #[test]
 fn touching_constants() {
 	let equation: &str = "e ^ iPi";
-	let funcs: Vec<Function> = Vec::new();
-	let mut lexer: Lexer = Lexer::new(equation, &funcs);
+	let mut lexer: Lexer = Lexer::new(&[]);
 
-	let tokens = lexer.tokenise().unwrap();
+	let tokens = lexer.tokenise(equation).unwrap();
 
 	assert_eq!(
 		tokens,

@@ -1,9 +1,6 @@
 use std::{hint::unreachable_unchecked, ops, str::Chars};
 
-use crate::Expr::Literal;
-
 use super::{CONFIG, Error, Function};
-
 use serde::{Deserialize, Serialize};
 
 macro_rules! parse_op_sides {
@@ -16,30 +13,61 @@ macro_rules! parse_op_sides {
 	};
 }
 
-macro_rules! merge_sides {
-	($lhs:expr, $rhs:expr, $type:path, [ $a:ident, $b:ident: $e:expr ]) => {{
-		let $a: Expr = if let Expr::Literal(_, _) = *$lhs {
-			*$lhs
-		} else {
-			let lhs: Expr = $lhs.reduce();
-			match lhs {
-				Expr::Literal(_, _) => lhs,
-				_ => return $type(Box::new(lhs), Box::new($rhs.reduce())),
-			}
-		};
+macro_rules! replace_variables {
+	($expr:expr, $type:path, $param_names:expr, $params:expr) => {
+		
+	};
+}
 
-		let $b: Expr = if let Expr::Literal(_, _) = *$rhs {
-			*$rhs
-		} else {
-			let rhs: Expr = $rhs.reduce();
-			match rhs {
-				Expr::Literal(_, _) => rhs,
-				_ => return $type(Box::new($a), Box::new(rhs)),
-			}
-		};
+// macro_rules! reduce {
+// 	($type:path, $expr:expr) => {
+// 		$type(Box::new($expr.reduce()))
+// 	};
+// 	($type:path, $lhs:expr, $rhs:expr) => {
+// 		$type(Box::new($lhs.reduce()), Box::new($rhs.reduce()))
+// 	};
+// }
 
-		return $e;
-	}};
+// macro_rules! merge_sides {
+// 	($lhs:expr, $rhs:expr, $type:path, [ $a:ident, $b:ident: $e:expr ]) => {{
+// 		let lhs: Expr = $lhs.reduce();
+// 		let $a: Expr = match lhs {
+// 			Expr::Literal(_, _) => lhs,
+// 			_ => return $type(Box::new(lhs), Box::new($rhs.reduce())),
+// 		};
+
+// 		let rhs: Expr = $rhs.reduce();
+// 		let $b: Expr = match rhs {
+// 			Expr::Literal(_, _) => rhs,
+// 			_ => return $type(Box::new($a), Box::new(rhs)),
+// 		};
+
+// 		return $e;
+// 	}};
+// }
+
+#[inline]
+fn GDC(x: u128, y: u128) -> u128 {
+	// Euclid's GDC algorithem
+	let mut x: u128 = x;
+	let mut y: u128 = y;
+	while y != 0 {
+		let t: u128 = y;
+		y = x % t;
+		x = t;
+	}
+	x
+}
+
+#[inline]
+fn normalise_shifter(lhs: &mut (u128, i128), rhs: &mut (u128, i128)) {
+	let dif: i128 = lhs.1 - rhs.1;
+	if dif > 0 {
+		lhs.0 *= 10 ^ dif as u128;
+		lhs.1 /= 10 ^ dif;
+	} else if dif < 0 {
+		rhs.0 *= 10 ^ dif as u128;
+	}
 }
 
 #[inline]
@@ -160,7 +188,7 @@ impl ops::Div for Expr {
 				let divisor: u128 = GDC(lhs_vals.0, rhs_vals.0);
 				return Self::Div(
 					Box::new(Self::Literal(lhs_vals.0 / divisor, 0)),
-					Box::new(Literal(rhs_vals.0 / divisor, -shift)),
+					Box::new(Self::Literal(rhs_vals.0 / divisor, -shift)),
 				);
 			},
 		};
@@ -171,7 +199,7 @@ impl ops::Div for Expr {
 
 		Self::Div(
 			Box::new(Self::Literal(val.0, val.1)),
-			Box::new(Literal(rhs_vals.0 / divisor, 0)),
+			Box::new(Self::Literal(rhs_vals.0 / divisor, 0)),
 		)
 	}
 }
@@ -197,11 +225,11 @@ impl Expr {
 
 	pub fn reduce(self) -> Self {
 		match self {
-			Self::Add(lhs, rhs) => merge_sides!(lhs, rhs, Self::Add, [a, b: a + b]),
-			Self::Sub(lhs, rhs) => merge_sides!(lhs, rhs, Self::Sub, [a, b: a - b]),
-			Self::Mul(lhs, rhs) => merge_sides!(lhs, rhs, Self::Mul, [a, b: a * b]),
-			Self::Div(lhs, rhs) => merge_sides!(lhs, rhs, Self::Div, [a, b: a / b]),
-			Self::Power(lhs, rhs) => merge_sides!(lhs, rhs, Self::Power, [a, b: a.pow(b)]),
+			Self::Add(lhs, rhs) => lhs.reduce() + rhs.reduce(),
+			Self::Sub(lhs, rhs) => lhs.reduce() - rhs.reduce(),
+			Self::Mul(lhs, rhs) => lhs.reduce() * rhs.reduce(),
+			Self::Div(lhs, rhs) => lhs.reduce() / rhs.reduce(),
+			Self::Power(lhs, rhs) => lhs.reduce().pow(rhs.reduce()),
 			Self::Unary(expr) => return Self::Unary(Box::new(expr.reduce())),
 			Self::FuncCall(_, _) => return self.reduce_function(),
 			// Self::Root(base, expr) => (),
@@ -212,25 +240,27 @@ impl Expr {
 			// Self::ArcSine(expr) => (),
 			// Self::ArcCosine(expr) => (),
 			// Self::ArcTangent(expr) => (),
-			// Self::Abs(expr) => (),
-			// Self::Factorial(expr) => (),
-			// Self::Primary(expr) => (),
-			// Self::Literal(_, _) => return self,
-			// Self::VarRef(_) => return self,
-			// Self::Pi => return self,
-			// Self::EulersNumber => return self,
-			// Self::ImaginaryNumber => return self,
-			// Self::Equals(lhs, rhs) => (),
+			// Self::Abs(expr) => reduce!(Expr::Abs, expr)
+			// | Self::Factorial(expr)
+			// | Self::Primary(expr) => return reduce!(self, expr),
+
+			Self::Literal(_, _)
+			| Self::VarRef(_)
+			| Self::Pi
+			| Self::EulersNumber
+			| Self::ImaginaryNumber => return self,
 			// true checks to be added
+			Self::Equals(lhs, rhs) => {
+				return Self::Equals(Box::new(lhs.reduce()), Box::new(rhs.reduce()));
+			},
 			Self::GreaterThan(lhs, rhs) => {
 				return Self::GreaterThan(Box::new(lhs.reduce()), Box::new(rhs.reduce()));
 			},
 			Self::LessThan(lhs, rhs) => {
 				return Self::LessThan(Box::new(lhs.reduce()), Box::new(rhs.reduce()));
 			},
-			_ => (),
+			_ => Self::ImaginaryNumber,
 		}
-		return Self::ImaginaryNumber;
 	}
 
 	fn reduce_function(self) -> Self {
@@ -258,6 +288,7 @@ impl Expr {
 	}
 
 	fn find_variables(self, param_names: &Vec<String>, params: &Vec<Expr>) -> Result<Expr, Error> {
+
 		Ok(match self {
 			Self::VarRef(ref name) => {
 				for index in 0..param_names.len() {
@@ -321,33 +352,8 @@ impl Expr {
 			_ => return Err(Error::UnexpectedExpr(self)),
 		})
 	}
+
+	// fn reduce_equals_expr(self) -> Expr {
+		
+	// }
 }
-
-#[inline]
-fn normalise_shifter(lhs: &mut (u128, i128), rhs: &mut (u128, i128)) {
-	let dif: i128 = lhs.1 - rhs.1;
-	if dif > 0 {
-		lhs.0 *= 10 ^ dif as u128;
-		lhs.1 /= 10 ^ dif;
-	} else if dif < 0 {
-		rhs.0 *= 10 ^ dif as u128;
-	}
-}
-
-fn GDC(x: u128, y: u128) -> u128 {
-	// Euclid's GDC algorithem
-	let mut x: u128 = x;
-	let mut y: u128 = y;
-	while y != 0 {
-		let t: u128 = y;
-		y = x % t;
-		x = t;
-	}
-	x
-}
-
-// macro_rules! interpret {
-// 	($expr:tt) => {
-
-// 	};
-// }

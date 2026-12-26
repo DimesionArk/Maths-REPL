@@ -98,39 +98,47 @@ pub struct Function {
 }
 
 #[derive(Debug, Clone)]
-pub struct Interface {
+pub struct Interface<'a> {
 	functions: Vec<Function>,
 	variables: Vec<(String, Expr)>,
+	current: bool,
+	lexer: Lexer<'a>,
 }
 
-impl Interface {
+impl<'a> Interface<'a> {
 	pub fn new() -> Self {
 		get_saved_settings();
 		Interface {
 			functions: Vec::new(),
 			variables: Vec::new(),
+			current: false,
+			lexer: Lexer::new(&[]),
 		}
 	}
 
-	pub fn interpret(&mut self, equation: &str) -> Result<Expr, Error> {
+	pub fn interpret(&'a mut self, equation: &str) -> Result<Expr, Error> {
 		let expr = self.parse(equation)?;
 		Ok(expr.reduce())
 	}
 
-	pub fn parse(&mut self, equation: &str) -> Result<Expr, Error> {
+	pub fn parse(&'a mut self, equation: &str) -> Result<Expr, Error> {
 		let tokens: Vec<Token> = self.tokenise(equation)?;
 		let mut parser: Parser = Parser::new(tokens);
 		parser.parse()
 	}
 
-	pub fn tokenise(&mut self, equation: &str) -> Result<Vec<lexer::Token>, Error> {
-		let mut lexer: Lexer = Lexer::new(equation, &self.functions);
-		Ok(lexer.tokenise()?)
+	pub fn tokenise(&'a mut self, equation: &str) -> Result<Vec<lexer::Token>, Error> {
+		if !self.current {
+			self.lexer.functions = self.functions.iter().as_slice();
+			self.current = true;
+		}
+		return self.lexer.tokenise(equation)
 	}
 
 	pub fn add_function(&mut self, name: String, params: Vec<String>, equation: Expr) {
 		self.remove_function(name.clone());
 
+		self.current =false;
 		self.functions.push(Function {
 			name,
 			params,
@@ -146,6 +154,7 @@ impl Interface {
 		for i in 0..self.functions.len() {
 			if self.functions[i].name == name {
 				self.functions.remove(i);
+				self.current = false;
 				return;
 			}
 		}
@@ -153,6 +162,7 @@ impl Interface {
 
 	pub fn add_variable(&mut self, name: String, expr: Expr) {
 		self.variables.push((name, expr));
+		self.current = false;
 	}
 
 	pub fn get_variables(&self) -> &Vec<(String, Expr)> {

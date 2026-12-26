@@ -30,7 +30,7 @@ mod lexer_unit_tests;
 use super::{CONFIG, Error, Function};
 use crate::interpreter::produce_literal;
 
-use std::{hint::unreachable_unchecked, str::Chars};
+use std::str::Chars;
 
 /// Holds all the tokens, that the string is being translated in to.
 #[derive(Debug, Clone, PartialEq)]
@@ -155,9 +155,8 @@ impl Buffer<'_> {
 ///
 #[derive(Debug, Clone)]
 pub(crate) struct Lexer<'a> {
-	input: Buffer<'a>,
-	functions: &'a Vec<Function>,
-	pub tokens: Vec<Token>,
+	pub(super) functions: &'a[Function],
+	tokens: Vec<Token>,
 }
 
 impl<'a> Lexer<'a> {
@@ -175,9 +174,8 @@ impl<'a> Lexer<'a> {
 	/// let mut lexer = Lexer::new(&equation, &functions);
 	/// ```
 	///
-	pub fn new(value: &'a str, functions: &'a Vec<Function>) -> Self {
+	pub fn new(functions:&'a[Function]) -> Self {
 		Lexer {
-			input: Buffer::from(value),
 			functions,
 			tokens: Vec::new(),
 		}
@@ -208,10 +206,12 @@ impl<'a> Lexer<'a> {
 	/// Numbers or '.' will call the `lex_literal()` method.
 	/// Letters will call the `lex_alphabetic_token()` method
 	///
-	pub(crate) fn tokenise(&mut self) -> Result<Vec<Token>, Error> {
+	pub(crate) fn tokenise(&mut self, equation: &str) -> Result<Vec<Token>, Error> {
+		let mut buffer: Buffer<'_> = Buffer::from(equation);
+
 		loop {
 			let token: Token;
-			let Some(next): Option<&char> = self.input.peek() else {
+			let Some(next): Option<&char> = buffer.peek() else {
 				break;
 			};
 			token = match next {
@@ -222,10 +222,8 @@ impl<'a> Lexer<'a> {
 				'!' => Token::Factorial,
 				'^' => Token::Exponent,
 				'0'..='9' | '.' => {
-					let Err(err) = self.lex_literal() else {
-						continue;
-					};
-					return Err(err);
+					self.lex_literal(&mut buffer)?;
+					continue;
 				},
 				',' => Token::Comma,
 				'=' => Token::Equals,
@@ -240,16 +238,18 @@ impl<'a> Lexer<'a> {
 				']' => Token::RSquareBrace,
 				'|' => Token::Pipe,
 				'A'..='Z' | 'a'..='z' => {
-					self.lex_alphabetic_token();
+					self.lex_alphabetic_token(&mut buffer);
 					continue;
 				},
 				_ => return Err(Error::UnexpectedChar(*next)),
 			};
 
 			self.tokens.push(token);
-			let _ = self.input.next();
+			let _ = buffer.next();
 		}
-		Ok(self.tokens.clone())
+		let tokens: Vec<Token> = self.tokens.clone();
+		self.tokens.clear();
+		Ok(tokens)
 	}
 
 	/// Looks at all alphanumeric characters following an alphabetic character and determins what it is representing.
@@ -282,15 +282,13 @@ impl<'a> Lexer<'a> {
 	/// split into variable definitions; so that each one is a letter that could be
 	/// followed by some numbers.
 	///
-	fn lex_alphabetic_token(&mut self) {
+	fn lex_alphabetic_token(&mut self, buffer: &mut Buffer) {
 		let mut buf = String::with_capacity(4);
 		// must be safe as it is a letter
-		unsafe {
-			buf.push(self.input.next().unwrap_unchecked());
-		};
+		unsafe { buf.push(buffer.next().unwrap_unchecked()); }
 
 		loop {
-			let Some(next): Option<&char> = self.input.peek() else {
+			let Some(next): Option<&char> = buffer.peek() else {
 				break;
 			};
 
@@ -299,7 +297,7 @@ impl<'a> Lexer<'a> {
 			}
 
 			buf.push(*next);
-			self.input.next();
+			buffer.next();
 		}
 
 		let (token, end): (Option<Token>, usize) = Self::is_predef_func(&buf);
@@ -311,9 +309,7 @@ impl<'a> Lexer<'a> {
 		}
 		let mut iter: Chars = other.chars().into_iter();
 		let mut name: String;
-		unsafe {
-			name = iter.next().unwrap_unchecked().to_string();
-		}
+		unsafe { name = iter.next().unwrap_unchecked().to_string(); }
 		loop {
 			let mut next: Option<char> = None;
 			loop {
@@ -405,7 +401,7 @@ impl<'a> Lexer<'a> {
 
 	#[inline]
 	fn var_or_func(&self, ident: &str) -> Token {
-		for function in self.functions {
+		for function in self.functions.iter() {
 			if ident == function.name {
 				return Token::FuncRef(function.clone());
 			}
@@ -433,23 +429,22 @@ impl<'a> Lexer<'a> {
 	///
 	/// assert_eq!(lexer.tokens, vec![Token::Literal(3.1415)]);
 	/// ```
-	fn lex_literal(&mut self) -> Result<(), Error> {
+	fn lex_literal(&mut self, buffer: &mut Buffer) -> Result<(), Error> {
 		let mut buf: String = String::with_capacity(15);
 		let mut decimal_place: bool = false;
 		// must be a number or '.'
-		unsafe {
-			buf.push(self.input.next().unwrap_unchecked());
-		};
+		unsafe { buf.push(buffer.next().unwrap_unchecked()); }
 		if buf == "." {
+			buf.clear();
 			decimal_place = true;
-			if let None = self.input.peek() {
+			if let None = buffer.peek() {
 				return Err(Error::SyntaxError);
 			}
 		}
 
 		let mut shift: i128 = 0;
 		loop {
-			let Some(next): Option<&char> = self.input.peek() else {
+			let Some(next): Option<&char> = buffer.peek() else {
 				let lit: (u128, i128) = produce_literal(buf, shift);
 				self.tokens.push(Token::Literal(lit.0, lit.1));
 				return Ok(());
@@ -464,7 +459,7 @@ impl<'a> Lexer<'a> {
 					return Err(Error::MultipleDecimalPlaces);
 				}
 				decimal_place = true;
-				let _ = self.input.next();
+				let _ = buffer.next();
 				continue;
 			}
 
@@ -472,7 +467,7 @@ impl<'a> Lexer<'a> {
 				shift -= 1;
 			}
 			buf.push(*next);
-			let _ = self.input.next();
+			let _ = buffer.next();
 		}
 	}
 }

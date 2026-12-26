@@ -1,3 +1,5 @@
+use crate::lexer::Lexer;
+
 use super::{Expr, Function, Interface};
 use serde::{Deserialize, Serialize};
 use std::{
@@ -17,6 +19,7 @@ pub struct Settings {
 	pub angle_unit: AngleUnit,
 	pub complex_values: bool,
 	pub expand_functions: bool,
+	pub inline_variables: bool,
 }
 
 impl Settings {
@@ -26,6 +29,7 @@ impl Settings {
 			angle_unit: AngleUnit::Radians,
 			complex_values: true,
 			expand_functions: false,
+			inline_variables: false,
 		}
 	}
 }
@@ -52,9 +56,7 @@ pub fn save_settings() {
 		.unwrap();
 
 	let settings: Settings;
-	unsafe {
-		settings = CONFIG;
-	}
+	unsafe { settings = CONFIG; }
 	let data: String = toml::to_string_pretty(&settings).unwrap();
 
 	let mut file: File = fs::File::create(CONFIG_PATH).unwrap();
@@ -65,9 +67,7 @@ pub fn get_saved_settings() {
 	let read: String = fs::read_to_string(CONFIG_PATH).unwrap();
 	let settings: Settings = toml::from_str(&read).unwrap();
 
-	unsafe {
-		CONFIG = settings;
-	}
+	unsafe { CONFIG = settings; }
 }
 
 #[derive(Debug, Serialize, Deserialize)]
@@ -79,9 +79,7 @@ struct Enviroment {
 
 pub fn save_enviroment(name: &str, interface: Interface) {
 	let settings: Settings;
-	unsafe {
-		settings = CONFIG;
-	}
+	unsafe { settings = CONFIG; }
 
 	let env = Enviroment {
 		settings,
@@ -94,17 +92,17 @@ pub fn save_enviroment(name: &str, interface: Interface) {
 	file.write_all(data.as_bytes()).unwrap();
 }
 
-pub fn load_enviroment(name: &str) -> Interface {
+pub fn load_enviroment(name: &str) -> Interface<'_> {
 	let data: String = fs::read_to_string(format!("{}{}", ENVIROMENTS_PATH, name)).unwrap();
 	let env: Enviroment = toml::from_str(&data).unwrap();
 
-	unsafe {
-		CONFIG = env.settings;
-	}
+	unsafe { CONFIG = env.settings; }
 
 	Interface {
 		functions: env.functions,
 		variables: env.variables,
+		current: false,
+		lexer: Lexer::new(&[])
 	}
 }
 

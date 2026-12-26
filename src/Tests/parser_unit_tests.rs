@@ -1,17 +1,18 @@
 use super::Expr::{self, *};
 use super::{Error, Function, Parser};
-use crate::Interface;
 use crate::Token;
+use crate::lexer::Lexer;
 
 #[test]
 fn independents_test() {
-	let mut interface: Interface = Interface::new();
-	interface.add_function(String::from("f"), vec![String::from("a")], ImaginaryNumber);
+	let functions: &[Function; 1] = &[Function { name: String::from("f"), params: vec![String::from("a")], equation: ImaginaryNumber }];
 
 	let items: Vec<&str> = vec!["f(2)", "1", "a", "Pi", "e", "i", "(1)", "-4"];
 	let mut values: Vec<Expr> = Vec::new();
 	for item in items {
-		let tokens: Vec<Token> = interface.tokenise(item).unwrap();
+		let tokens: Vec<Token> = Lexer::new(functions)
+			.tokenise(item)
+			.unwrap();
 		let mut parser: Parser = Parser::new(tokens);
 		let expr: Expr = parser.parse_independent().unwrap();
 		values.push(expr);
@@ -21,7 +22,7 @@ fn independents_test() {
 		values,
 		vec![
 			FuncCall(
-				Box::new(interface.functions[0].clone()),
+				Box::new(functions[0].clone()),
 				vec![Literal(2, 0)],
 			),
 			Literal(1, 0),
@@ -37,10 +38,10 @@ fn independents_test() {
 
 #[test]
 fn term_test() {
-	let mut interface: Interface = Interface::new();
+	let mut lexer = Lexer::new(&[]);
 
 	let equation: &str = "3 + 2";
-	let tokens: Vec<Token> = interface.tokenise(equation).unwrap();
+	let tokens: Vec<Token> = lexer.tokenise(equation).unwrap();
 
 	let mut parser: Parser = Parser {
 		tokens,
@@ -53,7 +54,7 @@ fn term_test() {
 	assert_eq!(expr, Add(Box::new(Literal(3, 0)), Box::new(Literal(2, 0))));
 
 	let equation: &str = "3 - 2";
-	let tokens: Vec<Token> = interface.tokenise(equation).unwrap();
+	let tokens: Vec<Token> = lexer.tokenise(equation).unwrap();
 
 	let mut parser: Parser = Parser {
 		tokens,
@@ -68,10 +69,11 @@ fn term_test() {
 
 #[test]
 fn term_simplify() {
-	let mut interface: Interface = Interface::new();
+	let mut lexer = Lexer::new(&[]);
+
 
 	let equation: &str = "3 + - 4";
-	let tokens: Vec<Token> = interface.tokenise(equation).unwrap();
+	let tokens: Vec<Token> = lexer.tokenise(equation).unwrap();
 
 	let mut parser: Parser = Parser::new(tokens);
 	let expr: Expr = parser.parse().unwrap();
@@ -79,7 +81,7 @@ fn term_simplify() {
 	assert_eq!(expr, Sub(Box::new(Literal(3, 0)), Box::new(Literal(4, 0))),);
 
 	let equation: &str = "3 - + 4";
-	let tokens: Vec<Token> = interface.tokenise(equation).unwrap();
+	let tokens: Vec<Token> = lexer.tokenise(equation).unwrap();
 
 	let mut parser: Parser = Parser {
 		tokens,
@@ -91,7 +93,7 @@ fn term_simplify() {
 	assert_eq!(expr, Sub(Box::new(Literal(3, 0)), Box::new(Literal(4, 0))),);
 
 	let equation: &str = "3 - - 4";
-	let tokens: Vec<Token> = interface.tokenise(equation).unwrap();
+	let tokens: Vec<Token> = lexer.tokenise(equation).unwrap();
 
 	let mut parser: Parser = Parser {
 		tokens,
@@ -103,8 +105,7 @@ fn term_simplify() {
 	assert_eq!(expr, Add(Box::new(Literal(3, 0)), Box::new(Literal(4, 0))));
 
 	let equation: &str = "3 + + 4";
-	let tokens: Vec<Token> = interface.tokenise(equation).unwrap();
-
+	let tokens: Vec<Token> = lexer.tokenise(equation).unwrap();
 	let mut parser: Parser = Parser {
 		tokens,
 		exprs: vec![Literal(3, 0)],
@@ -117,10 +118,10 @@ fn term_simplify() {
 
 #[test]
 fn factor_test() {
-	let mut interface: Interface = Interface::new();
+	let mut lexer = Lexer::new(&[]);
 
 	let equation: &str = "3 * 2";
-	let tokens: Vec<Token> = interface.tokenise(equation).unwrap();
+	let tokens: Vec<Token> = lexer.tokenise(equation).unwrap();
 
 	let mut parser: Parser = Parser {
 		tokens,
@@ -133,7 +134,7 @@ fn factor_test() {
 	assert_eq!(expr, Mul(Box::new(Literal(3, 0)), Box::new(Literal(2, 0))));
 
 	let equation: &str = "3 / 2";
-	let tokens: Vec<Token> = interface.tokenise(equation).unwrap();
+	let tokens: Vec<Token> = lexer.tokenise(equation).unwrap();
 
 	let mut parser: Parser = Parser {
 		tokens,
@@ -148,11 +149,10 @@ fn factor_test() {
 
 #[test]
 fn mul_shorthand() {
-	let mut interface: Interface = Interface::new();
+	let mut lexer = Lexer::new(&[]);
 
 	let equation: &str = "3(1)";
-	let tokens: Vec<Token> = interface.tokenise(equation).unwrap();
-
+	let tokens: Vec<Token> = lexer.tokenise(equation).unwrap();
 	let mut parser: Parser = Parser {
 		tokens,
 		exprs: vec![Literal(3, 0)],
@@ -170,7 +170,7 @@ fn mul_shorthand() {
 	);
 
 	let equation: &str = "3sin(Pi)";
-	let tokens: Vec<Token> = interface.tokenise(equation).unwrap();
+	let tokens: Vec<Token> = lexer.tokenise(equation).unwrap();
 
 	let mut parser: Parser = Parser {
 		tokens,
@@ -188,10 +188,10 @@ fn mul_shorthand() {
 
 #[test]
 fn exponent_test() {
-	let mut interface: Interface = Interface::new();
-
 	let equation: &str = "3 ^ 2";
-	let tokens: Vec<Token> = interface.tokenise(equation).unwrap();
+	let tokens: Vec<Token> = Lexer::new(&[])
+		.tokenise(equation)
+		.unwrap();
 
 	let mut parser: Parser = Parser {
 		tokens,
@@ -209,10 +209,10 @@ fn exponent_test() {
 
 #[test]
 fn primary_test() {
-	let mut interface: Interface = Interface::new();
-
 	let equation: &str = "(3)";
-	let tokens: Vec<Token> = interface.tokenise(equation).unwrap();
+	let tokens: Vec<Token> = Lexer::new(&[])
+		.tokenise(equation)
+		.unwrap();
 
 	let mut parser: Parser = Parser::new(tokens);
 	let expr: Expr = parser.parse_primary().unwrap();
@@ -222,10 +222,10 @@ fn primary_test() {
 
 #[test]
 fn alt_mul_shorthand() {
-	let mut interface: Interface = Interface::new();
+	let mut lexer = Lexer::new(&[]);
 
 	let equation: &str = "(3)3";
-	let tokens: Vec<Token> = interface.tokenise(equation).unwrap();
+	let tokens: Vec<Token> = lexer.tokenise(equation).unwrap();
 
 	let mut parser: Parser = Parser::new(tokens);
 	let expr: Expr = parser.parse_primary().unwrap();
@@ -239,7 +239,7 @@ fn alt_mul_shorthand() {
 	);
 
 	let equation: &str = "sqrt(4)2";
-	let tokens: Vec<Token> = interface.tokenise(equation).unwrap();
+	let tokens: Vec<Token> = lexer.tokenise(equation).unwrap();
 
 	let mut paser: Parser = Parser::new(tokens);
 	let expr: Expr = paser.parse_function().unwrap();
@@ -255,10 +255,10 @@ fn alt_mul_shorthand() {
 
 #[test]
 fn predefined_func_test() {
-	let mut interface: Interface = Interface::new();
-
 	let equation: &str = "sin(cos(tan(arcsin(arccos(arctan(log{2}(ln(abs(rt{2}(sqrt(4)))))))))))";
-	let tokens: Vec<Token> = interface.tokenise(equation).unwrap();
+	let tokens: Vec<Token> = Lexer::new(&[])
+		.tokenise(equation)
+		.unwrap();
 
 	let mut paser: Parser = Parser::new(tokens);
 	let expr: Expr = paser.parse_function().unwrap();
@@ -282,10 +282,10 @@ fn predefined_func_test() {
 
 #[test]
 fn order_add_mul() {
-	let mut interface: Interface = Interface::new();
+	let mut lexer = Lexer::new(&[]); 
 
 	let equation: &str = "3 + 2 * 4";
-	let tokens: Vec<Token> = interface.tokenise(equation).unwrap();
+	let tokens: Vec<Token> = lexer.tokenise(equation).unwrap();
 
 	let mut parser: Parser = Parser::new(tokens);
 	let expr: Expr = parser.parse().unwrap();
@@ -299,7 +299,7 @@ fn order_add_mul() {
 	);
 
 	let equation: &str = "2 * 4 + 3";
-	let tokens: Vec<Token> = interface.tokenise(equation).unwrap();
+	let tokens: Vec<Token> = lexer.tokenise(equation).unwrap();
 
 	let mut parser: Parser = Parser::new(tokens);
 	let expr: Expr = parser.parse().unwrap();
@@ -315,10 +315,10 @@ fn order_add_mul() {
 
 #[test]
 fn order_mul_unary() {
-	let mut interface: Interface = Interface::new();
+	let mut lexer = Lexer::new(&[]);
 
 	let equation: &str = "-3 * 2";
-	let tokens: Vec<Token> = interface.tokenise(equation).unwrap();
+	let tokens: Vec<Token> = lexer.tokenise(equation).unwrap();
 
 	let mut parser: Parser = Parser::new(tokens);
 	let expr: Expr = parser.parse().unwrap();
@@ -332,7 +332,7 @@ fn order_mul_unary() {
 	);
 
 	let equation: &str = "2 * -3";
-	let tokens: Vec<Token> = interface.tokenise(equation).unwrap();
+	let tokens: Vec<Token> = lexer.tokenise(equation).unwrap();
 
 	let mut parser: Parser = Parser::new(tokens);
 	let expr: Expr = parser.parse().unwrap();
@@ -348,10 +348,10 @@ fn order_mul_unary() {
 
 #[test]
 fn order_unary_exponent() {
-	let mut interface: Interface = Interface::new();
+	let mut lexer = Lexer::new(&[]);
 
 	let equation: &str = "-3 ^ 2";
-	let tokens: Vec<Token> = interface.tokenise(equation).unwrap();
+	let tokens: Vec<Token> = lexer.tokenise(equation).unwrap();
 
 	let mut parser: Parser = Parser::new(tokens);
 	let expr: Expr = parser.parse().unwrap();
@@ -365,7 +365,7 @@ fn order_unary_exponent() {
 	);
 
 	let equation: &str = "3 ^ -2";
-	let tokens: Vec<Token> = interface.tokenise(equation).unwrap();
+	let tokens: Vec<Token> = lexer.tokenise(equation).unwrap();
 
 	let mut parser: Parser = Parser::new(tokens);
 	let expr: Expr = parser.parse().unwrap();
@@ -381,11 +381,12 @@ fn order_unary_exponent() {
 
 #[test]
 fn order_add_funcref() {
-	let mut interface: Interface = Interface::new();
-	interface.add_function("f".to_string(), vec!["x".to_string()], ImaginaryNumber);
+	let functions: &[Function; 1] = &[Function { name: "f".to_string(), params: vec!["x".to_string()], equation: ImaginaryNumber }];
 
 	let equation: &str = "1+f(2)";
-	let tokens: Vec<Token> = interface.tokenise(equation).unwrap();
+	let tokens: Vec<Token> = Lexer::new(functions)
+		.tokenise(equation)
+		.unwrap();
 
 	let mut parser: Parser = Parser::new(tokens);
 	let expr: Expr = parser.parse().unwrap();
@@ -395,7 +396,7 @@ fn order_add_funcref() {
 		Add(
 			Box::new(Literal(1, 0)),
 			Box::new(FuncCall(
-				Box::new(interface.functions[0].clone()),
+				Box::new(functions[0].clone()),
 				vec![Literal(2, 0)]
 			))
 		)
@@ -630,21 +631,27 @@ fn parse_primary_errors() {
 
 #[test]
 fn incomplete_expr_functions() {
-	let mut interface: Interface = Interface::new();
-	interface.add_function(String::from("f"), vec![String::from("a")], ImaginaryNumber);
+	let functions: &[Function; 1] = &[Function { name: String::from("f"), params: vec![String::from("a")], equation: ImaginaryNumber }];
+	let mut lexer = Lexer::new(functions);
 
 	let equation: &str = "f(1 +)";
-	let error: Error = interface.parse(equation).unwrap_err();
+	let error: Error = Parser::new(lexer.tokenise(equation).unwrap())
+		.parse()
+		.unwrap_err();
 
 	assert_eq!(error, Error::IncompleteExpression(Token::RBrace));
 
 	let equation: &str = "f(1 *)";
-	let error: Error = interface.parse(equation).unwrap_err();
+	let error: Error = Parser::new(lexer.tokenise(equation).unwrap())
+		.parse()
+		.unwrap_err();
 
 	assert_eq!(error, Error::IncompleteExpression(Token::RBrace));
 
 	let equation: &str = "f(1 ^)";
-	let error: Error = interface.parse(equation).unwrap_err();
+	let error: Error = Parser::new(lexer.tokenise(equation).unwrap())
+		.parse()
+		.unwrap_err();
 
 	assert_eq!(error, Error::IncompleteExpression(Token::RBrace));
 }
