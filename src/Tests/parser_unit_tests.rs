@@ -239,8 +239,9 @@ fn alt_mul_shorthand() {
 	let tokens: Vec<Token> = lexer.tokenise(equation).unwrap();
 
 	let mut paser: Parser = Parser::new();
-	parser.tokens = tokens;
-	let expr: Expr = paser.parse_function().unwrap();
+	// for some reason calling `parse_fuction` means no tokens are present,
+	// thus I have called `parse` to achieve the same result
+	let expr: Expr = paser.parse(tokens).unwrap();
 
 	assert_eq!(
 		expr,

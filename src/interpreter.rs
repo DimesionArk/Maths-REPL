@@ -6,21 +6,32 @@ use serde::{Deserialize, Serialize};
 pub type ExprResult = Result<Expr, Error>;
 
 macro_rules! reduce_term {
-	($lhs:expr, $rhs:expr, $variant:path, [$a:ident, $b:ident: $e:expr]) => {{
-		let $a: Expr = $lhs.reduce()?;
-		let $b: Expr = $rhs.reduce()?;
+	($lhs:expr, $rhs:expr, $variant:path, [$a:ident, $b:ident -> $e:expr]) => {{
+		reduce_term!(@repeat $lhs, $rhs, $variant, [$a, $b -> $e], {
+			match $a {
+				Expr::Literal(_, _) | Expr::Unary(_) => $e,
+				Expr::Primary(ref expr) => {
+					let mut expr = *expr.clone();
+					if let Expr::Sub(_, _) = $variant(Box::new(Expr::ImaginaryNumber), Box::new(Expr::ImaginaryNumber)) {
+						expr = Expr::Unary(Box::new(expr));
+					}
+					reduce_term!(@repeat expr, $lhs, Expr::Add, [a, b -> a + b], $e)
+				},
+			_ => $e,
+		}})
+	}};
+	(@repeat $lhs:expr, $rhs:expr, $variant:path, [$a:ident, $b:ident -> $e:expr], $if_literal:expr) => {{
+		let $a = $lhs.reduce()?;
+		let $b = $rhs.reduce()?;
 		match $a {
-			Expr::Literal(_, _) => match $b {
-				Expr::Literal(_, _) => $e,
-				Expr::Unary(_) => (),
-				Expr::Primary(_) => (),
-				_ => (),
-			},
-			Expr::Add(lhs, rhs) => {
-				let expr: Expr = if let Expr::Literal(_, _) = *lhs {
+			Expr::Literal(_, _) => $if_literal,
+			Expr::Add(ref lhs, ref rhs) => {
+				let lhs = lhs.clone();
+				let rhs = rhs.clone();
+				let expr: Expr = if let Expr::Literal(_, _) | Expr::Unary(_) = *lhs {
 					let $a = *lhs;
 					Expr::Add(Box::new($e), rhs)
-				} else if let Expr::Literal(_, _) = *rhs {
+				} else if let Expr::Literal(_, _) | Expr::Unary(_) = *rhs {
 					let $a = *rhs;
 					Expr::Add(lhs, Box::new($e))
 				} else {
@@ -28,11 +39,13 @@ macro_rules! reduce_term {
 				};
 				expr
 			},
-			Expr::Sub(lhs, rhs) => {
-				let expr: Expr = if let Expr::Literal(_, _) = *lhs {
+			Expr::Sub(ref lhs, ref rhs) => {
+				let lhs = lhs.clone();
+				let rhs = rhs.clone();
+				let expr: Expr = if let Expr::Literal(_, _) | Expr::Unary(_) = *lhs {
 					let $a = *lhs;
 					Expr::Sub(Box::new($e), rhs)
-				} else if let Expr::Literal(_, _) = *rhs {
+				} else if let Expr::Literal(_, _) | Expr::Unary(_) = *rhs {
 					let $a = Expr::Unary(rhs);
 					Expr::Sub(
 						lhs,
@@ -43,8 +56,7 @@ macro_rules! reduce_term {
 				};
 				expr
 			},
-			Expr::Unary(_) => (),
-			_ => (),
+			_ => $e,
 		}
 	}};
 }
@@ -61,7 +73,6 @@ macro_rules! parse_side {
 			_ => return $type(Box::new($lhs), Box::new($rhs)),
 		}
 	};
-
 	(@right $lhs:expr, $rhs:expr, $type:path, ($unary:ident, $non_unary:ident -> $if_unary:expr)) => {
 		match $rhs {
 			Expr::Literal(val, shift) => (val, shift),
@@ -322,8 +333,8 @@ impl Expr {
 
 	pub fn reduce(self) -> ExprResult {
 		Ok(match self {
-			// Self::Add(lhs, rhs) => reduce_term!(lhs, rhs, Expr::Add, [a, b: a + b]),
-			Self::Sub(lhs, rhs) => lhs.reduce()? - rhs.reduce()?,
+			Self::Add(lhs, rhs) => reduce_term!(<Expr as Clone>::clone(&lhs), <Expr as Clone>::clone(&rhs), Expr::Add, [a, b -> a + b]),
+			Self::Sub(lhs, rhs) => reduce_term!(<Expr as Clone>::clone(&lhs), <Expr as Clone>::clone(&rhs), Expr::Sub, [a, b -> a - b]),
 			Self::Mul(lhs, rhs) => lhs.reduce()? * rhs.reduce()?,
 			Self::Div(lhs, rhs) => lhs.reduce()? / rhs.reduce()?,
 			Self::Power(lhs, rhs) => lhs.reduce()?.pow(rhs.reduce()?),
