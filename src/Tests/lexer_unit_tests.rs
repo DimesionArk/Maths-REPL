@@ -43,13 +43,15 @@ fn literal_test() {
 			let num: f64 = f64::from(n) * f64::from(10).powf((shift - 7) as f64);
 			let input: String = num.to_string();
 			let mut lexer: Lexer = Lexer::new(&[]);
-			let _ = lexer.lex_literal(&mut Buffer::from(input.as_str())).unwrap();
+			let _ = lexer
+				.lex_literal(&mut Buffer::from(input.as_str()))
+				.unwrap();
 
 			assert_eq!(lexer.tokens.len(), 1);
 
 			let Some(Literal(val, shifter)) = lexer.tokens.pop() else {
 				unreachable!()
-			};			
+			};
 
 			let mut val: String = val.to_string();
 			let mut zeros: String = String::new();
@@ -59,9 +61,9 @@ fn literal_test() {
 				}
 				val = zeros + val.as_str();
 				let i: usize = (val.len() as i128 + shifter) as usize;
-				val.insert(i , '.');
+				val.insert(i, '.');
 			} else if shifter > 0 {
-				for _ in 1..=shifter  {
+				for _ in 1..=shifter {
 					zeros.push('0');
 				}
 				val = val + zeros.as_str();
@@ -109,13 +111,17 @@ fn predefined_func_var_test() {
 
 #[test]
 fn custom_func_test() {
-	let mut func: Function = Function { name: "".to_string(), params: vec!["x".to_string()], equation: Expr::ImaginaryNumber };
+	let mut func: Function = Function {
+		name: "".to_string(),
+		params: vec!["x".to_string()],
+		equation: Expr::ImaginaryNumber,
+	};
 	for letter in ('A'..='Z').chain('a'..'e').chain('f'..'i').chain('j'..'z') {
 		let name: String = letter.to_string();
 		func.name = name.clone();
 		let functions: &[Function; 1] = &[func.clone()];
 		let tokens: Vec<Token> = {
-			let mut  lexer = Lexer::new(functions);
+			let mut lexer = Lexer::new(functions);
 			lexer.tokenise(&name).unwrap()
 		};
 
@@ -150,7 +156,7 @@ fn custom_var_test() {
 #[test]
 fn unexpected_char() {
 	let item: String = ";".to_string();
-	let mut lexer: Lexer = Lexer::new( &[]);
+	let mut lexer: Lexer = Lexer::new(&[]);
 
 	let error: Error = lexer.tokenise(&item).unwrap_err();
 
@@ -160,7 +166,7 @@ fn unexpected_char() {
 #[test]
 fn multiple_decimal_places() {
 	let item: String = "3.1.4".to_string();
-	
+
 	let mut lexer: Lexer = Lexer::new(&[]);
 
 	let error: Error = lexer.tokenise(&item).unwrap_err();

@@ -1,5 +1,6 @@
 #![allow(non_snake_case)]
 
+mod function;
 mod interpreter;
 mod lexer;
 mod parser;
@@ -8,18 +9,13 @@ mod settings;
 pub use crate::interpreter::Expr;
 pub use crate::lexer::Token;
 pub use crate::settings::{
-	AngleUnit,
-	CONFIG,
-	OutputType,
-	delete_eviroment,
-	get_saved_settings,
-	load_enviroment,
+	AngleUnit, CONFIG, OutputType, delete_eviroment, get_saved_settings, load_enviroment,
 	save_settings,
 };
 
+use function::Function;
 use lexer::Lexer;
 use parser::Parser;
-use serde::{Deserialize, Serialize};
 use std::fmt::Display;
 
 #[derive(Debug, PartialEq)]
@@ -90,19 +86,13 @@ impl Display for Error {
 	}
 }
 
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-pub struct Function {
-	name: String,
-	params: Vec<String>,
-	equation: Expr,
-}
-
 #[derive(Debug, Clone)]
 pub struct Interface<'a> {
 	functions: Vec<Function>,
 	variables: Vec<(String, Expr)>,
 	current: bool,
 	lexer: Lexer<'a>,
+	parser: Parser,
 }
 
 impl<'a> Interface<'a> {
@@ -113,32 +103,35 @@ impl<'a> Interface<'a> {
 			variables: Vec::new(),
 			current: false,
 			lexer: Lexer::new(&[]),
+			parser: Parser::new(),
 		}
 	}
 
 	pub fn interpret(&'a mut self, equation: &str) -> Result<Expr, Error> {
 		let expr = self.parse(equation)?;
-		Ok(expr.reduce())
+		expr.reduce()
 	}
 
 	pub fn parse(&'a mut self, equation: &str) -> Result<Expr, Error> {
-		let tokens: Vec<Token> = self.tokenise(equation)?;
-		let mut parser: Parser = Parser::new(tokens);
-		parser.parse()
+		if !self.current {
+			self.lexer.functions = self.functions.as_slice();
+			self.current = true;
+		}
+		self.parser.parse(self.lexer.tokenise(equation)?)
 	}
 
 	pub fn tokenise(&'a mut self, equation: &str) -> Result<Vec<lexer::Token>, Error> {
 		if !self.current {
-			self.lexer.functions = self.functions.iter().as_slice();
+			self.lexer.functions = self.functions.as_slice();
 			self.current = true;
 		}
-		return self.lexer.tokenise(equation)
+		return self.lexer.tokenise(equation);
 	}
 
 	pub fn add_function(&mut self, name: String, params: Vec<String>, equation: Expr) {
 		self.remove_function(name.clone());
 
-		self.current =false;
+		self.current = false;
 		self.functions.push(Function {
 			name,
 			params,

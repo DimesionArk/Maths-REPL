@@ -51,6 +51,7 @@
 #[path = "Tests/parser_unit_tests.rs"]
 mod parser_unit_tests;
 use super::{Error, Expr, Function, Token};
+use crate::interpreter::ExprResult;
 
 /// The `parser` Struct is the main struct of the parser module; used to parse
 /// a vector of tokens into an expression tree.
@@ -67,9 +68,9 @@ pub(crate) struct Parser {
 }
 
 impl Parser {
-	pub fn new(tokens: Vec<Token>) -> Self {
+	pub fn new() -> Self {
 		Parser {
-			tokens,
+			tokens: Vec::new(),
 			exprs: Vec::new(),
 			local: 0,
 		}
@@ -121,7 +122,8 @@ impl Parser {
 	/// The last two should only happen in the case of an incorrect vector of
 	/// tokens being parsed.
 	///
-	pub(crate) fn parse(&mut self) -> Result<Expr, Error> {
+	pub(crate) fn parse(&mut self, tokens: Vec<Token>) -> ExprResult {
+		self.tokens = tokens;
 		let expr: Expr = self._parse()?;
 
 		if self.local < self.tokens.len() {
@@ -131,7 +133,6 @@ impl Parser {
 		if self.exprs.len() > 0 {
 			return Err(Error::UnunifiedEquation);
 		}
-
 		Ok(expr)
 	}
 
@@ -162,7 +163,7 @@ impl Parser {
 	/// An error will only occurr in other parts of the program, and only those
 	/// will cause this method to return an error.
 	///
-	fn _parse(&mut self) -> Result<Expr, Error> {
+	fn _parse(&mut self) -> ExprResult {
 		let initial: Expr = self.parse_independent()?;
 		if let None = self.peek() {
 			return Ok(initial);
@@ -201,7 +202,7 @@ impl Parser {
 	/// if "1 +" was being parsed. Or if an unexpected token is found on
 	/// inspection.
 	///
-	fn parse_independent(&mut self) -> Result<Expr, Error> {
+	fn parse_independent(&mut self) -> ExprResult {
 		let Some(token) = self.peek() else {
 			return Err(Error::ExpectedMoreTokens);
 		};
@@ -229,7 +230,7 @@ impl Parser {
 		Ok(expr)
 	}
 
-	fn parse_rhs(&mut self) -> Result<Expr, Error> {
+	fn parse_rhs(&mut self) -> ExprResult {
 		let Some(next) = self.peek() else {
 			return Err(Error::ExpectedMoreTokens);
 		};
@@ -254,7 +255,7 @@ impl Parser {
 		}
 	}
 
-	fn parse_term_rhs(&mut self) -> Result<Expr, Error> {
+	fn parse_term_rhs(&mut self) -> ExprResult {
 		let mut operator_token: Token;
 		// Only called when the next token is a + or -
 		unsafe {
@@ -324,7 +325,7 @@ impl Parser {
 		Ok(expr)
 	}
 
-	fn parse_factor_rhs(&mut self) -> Result<Expr, Error> {
+	fn parse_factor_rhs(&mut self) -> ExprResult {
 		let operator_token: Token;
 		// Only called when there is the token `Mul`, `Div`, `LBrace`, `Root`, `VarRef` a constant or a function is next
 		unsafe {
@@ -369,13 +370,14 @@ impl Parser {
 				| Token::Pi => {
 					continued = true;
 				},
-				_ =>
+				_ => {
 					if next.is_a_fuction() {
 						continued = true;
 					} else {
 						self.exprs.push(rhs);
 						rhs = self.parse_rhs()?;
-					},
+					}
+				},
 			};
 		}
 
@@ -385,15 +387,17 @@ impl Parser {
 			lhs = self.exprs.pop().unwrap_unchecked();
 		};
 		let expr: Expr = match operator_token {
-			Token::Mul | Token::LBrace | Token::VarRef(_) =>
-				Expr::Mul(Box::new(lhs), Box::new(rhs)),
+			Token::Mul | Token::LBrace | Token::VarRef(_) => {
+				Expr::Mul(Box::new(lhs), Box::new(rhs))
+			},
 			Token::Div => Expr::Div(Box::new(lhs), Box::new(rhs)),
-			_ =>
+			_ => {
 				if operator_token.is_a_fuction() {
 					Expr::Mul(Box::new(lhs), Box::new(rhs))
 				} else {
 					return Err(Error::UnunifiedEquation);
-				},
+				}
+			},
 		};
 
 		if continued {
@@ -403,7 +407,7 @@ impl Parser {
 		Ok(expr)
 	}
 
-	fn parse_unary(&mut self) -> Result<Expr, Error> {
+	fn parse_unary(&mut self) -> ExprResult {
 		self.local += 1;
 
 		let Some(next) = self.peek() else {
@@ -444,7 +448,7 @@ impl Parser {
 		Ok(Expr::Unary(Box::new(expr)))
 	}
 
-	fn parse_exponent_rhs(&mut self) -> Result<Expr, Error> {
+	fn parse_exponent_rhs(&mut self) -> ExprResult {
 		// function only called when `Exponent` is the next token
 		self.local += 1;
 
@@ -499,14 +503,14 @@ impl Parser {
 		Ok(expr)
 	}
 
-	fn parse_function(&mut self) -> Result<Expr, Error> {
+	fn parse_function(&mut self) -> ExprResult {
 		let call: Token;
 		// Function only called when a function call takes place
 		unsafe {
 			call = self.next_token().unwrap_unchecked().clone();
 		}
 
-		let mut base: Result<Expr, Error> = Err(Error::UndefinedBase);
+		let mut base: ExprResult = Err(Error::UndefinedBase);
 		if let Token::Logarithm | Token::Root = call {
 			let Some(Token::LCurlyBrace) = self.next_token() else {
 				return Err(Error::MissingToken(Token::LCurlyBrace));
@@ -590,7 +594,7 @@ impl Parser {
 		})
 	}
 
-	fn parse_custom_function(&mut self, func: Function) -> Result<Expr, Error> {
+	fn parse_custom_function(&mut self, func: Function) -> ExprResult {
 		let mut params: Vec<Expr> = Vec::new();
 		loop {
 			if let Some(Token::Comma | Token::RBrace) = self.peek() {
@@ -642,7 +646,7 @@ impl Parser {
 		})
 	}
 
-	fn parse_primary(&mut self) -> Result<Expr, Error> {
+	fn parse_primary(&mut self) -> ExprResult {
 		let opener: Token;
 		unsafe {
 			opener = self.next_token().unwrap_unchecked().clone();
@@ -659,12 +663,13 @@ impl Parser {
 		};
 
 		match self._parse() {
-			Err(Error::UnexpectedToken(token)) =>
+			Err(Error::UnexpectedToken(token)) => {
 				if closer == token {
 					self.local += 1;
 				} else {
 					return Err(Error::UnexpectedToken(token));
-				},
+				}
+			},
 			Err(error) => return Err(error),
 			Ok(_) => return Err(Error::MissingToken(Token::RBrace)),
 		}
@@ -691,7 +696,7 @@ impl Parser {
 		})
 	}
 
-	fn parse_comparason(&mut self) -> Result<Expr, Error> {
+	fn parse_comparason(&mut self) -> ExprResult {
 		let operator: Token;
 		unsafe {
 			operator = self.next_token().unwrap_unchecked().clone();

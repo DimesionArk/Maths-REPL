@@ -155,7 +155,7 @@ impl Buffer<'_> {
 ///
 #[derive(Debug, Clone)]
 pub(crate) struct Lexer<'a> {
-	pub(super) functions: &'a[Function],
+	pub(super) functions: &'a [Function],
 	tokens: Vec<Token>,
 }
 
@@ -174,7 +174,7 @@ impl<'a> Lexer<'a> {
 	/// let mut lexer = Lexer::new(&equation, &functions);
 	/// ```
 	///
-	pub fn new(functions:&'a[Function]) -> Self {
+	pub fn new(functions: &'a [Function]) -> Self {
 		Lexer {
 			functions,
 			tokens: Vec::new(),
@@ -285,7 +285,9 @@ impl<'a> Lexer<'a> {
 	fn lex_alphabetic_token(&mut self, buffer: &mut Buffer) {
 		let mut buf = String::with_capacity(4);
 		// must be safe as it is a letter
-		unsafe { buf.push(buffer.next().unwrap_unchecked()); }
+		unsafe {
+			buf.push(buffer.next().unwrap_unchecked());
+		}
 
 		loop {
 			let Some(next): Option<&char> = buffer.peek() else {
@@ -309,7 +311,9 @@ impl<'a> Lexer<'a> {
 		}
 		let mut iter: Chars = other.chars().into_iter();
 		let mut name: String;
-		unsafe { name = iter.next().unwrap_unchecked().to_string(); }
+		unsafe {
+			name = iter.next().unwrap_unchecked().to_string();
+		}
 		loop {
 			let mut next: Option<char> = None;
 			loop {
@@ -433,7 +437,9 @@ impl<'a> Lexer<'a> {
 		let mut buf: String = String::with_capacity(15);
 		let mut decimal_place: bool = false;
 		// must be a number or '.'
-		unsafe { buf.push(buffer.next().unwrap_unchecked()); }
+		unsafe {
+			buf.push(buffer.next().unwrap_unchecked());
+		}
 		if buf == "." {
 			buf.clear();
 			decimal_place = true;

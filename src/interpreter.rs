@@ -3,19 +3,77 @@ use std::{hint::unreachable_unchecked, ops, str::Chars};
 use super::{CONFIG, Error, Function};
 use serde::{Deserialize, Serialize};
 
-macro_rules! parse_op_sides {
-	($lhs:expr, $rhs:expr, $type:path) => {
-		if let Self::Literal(val, shift) = $lhs {
-			(val, shift)
-		} else {
-			return $type(Box::new($lhs), Box::new($rhs));
+pub type ExprResult = Result<Expr, Error>;
+
+macro_rules! reduce_term {
+	($lhs:expr, $rhs:expr, $variant:path, [$a:ident, $b:ident: $e:expr]) => {{
+		let $a: Expr = $lhs.reduce()?;
+		let $b: Expr = $rhs.reduce()?;
+		match $a {
+			Expr::Literal(_, _) => match $b {
+				Expr::Literal(_, _) => $e,
+				Expr::Unary(_) => (),
+				Expr::Primary(_) => (),
+				_ => (),
+			},
+			Expr::Add(lhs, rhs) => {
+				let expr: Expr = if let Expr::Literal(_, _) = *lhs {
+					let $a = *lhs;
+					Expr::Add(Box::new($e), rhs)
+				} else if let Expr::Literal(_, _) = *rhs {
+					let $a = *rhs;
+					Expr::Add(lhs, Box::new($e))
+				} else {
+					$e
+				};
+				expr
+			},
+			Expr::Sub(lhs, rhs) => {
+				let expr: Expr = if let Expr::Literal(_, _) = *lhs {
+					let $a = *lhs;
+					Expr::Sub(Box::new($e), rhs)
+				} else if let Expr::Literal(_, _) = *rhs {
+					let $a = Expr::Unary(rhs);
+					Expr::Sub(
+						lhs,
+						Box::new($variant(Box::new($a), Box::new($b)).reduce()?),
+					)
+				} else {
+					$e
+				};
+				expr
+			},
+			Expr::Unary(_) => (),
+			_ => (),
 		}
-	};
+	}};
 }
 
-macro_rules! replace_variables {
-	($expr:expr, $type:path, $param_names:expr, $params:expr) => {
-		
+macro_rules! parse_side {
+	(@left $lhs:expr, $rhs:expr, $type:path, ($unary:ident, $non_unary:ident -> $if_unary:expr)) => {
+		match $lhs {
+			Expr::Literal(val, shift) => (val, shift),
+			Expr::Unary(expr) => {
+				let $unary = *expr;
+				let $non_unary = $rhs;
+				$if_unary;
+			},
+			_ => return $type(Box::new($lhs), Box::new($rhs)),
+		}
+	};
+
+	(@right $lhs:expr, $rhs:expr, $type:path, ($unary:ident, $non_unary:ident -> $if_unary:expr)) => {
+		match $rhs {
+			Expr::Literal(val, shift) => (val, shift),
+			Expr::Unary(expr) => {
+				let $unary = *expr;
+				let $non_unary = $lhs;
+				let res = $if_unary;
+				#[allow(unreachable_code)]
+				res
+			},
+			_ => return $type(Box::new($lhs), Box::new($rhs)),
+		}
 	};
 }
 
@@ -113,25 +171,27 @@ pub enum Expr {
 	ArcTangent(Box<Self>),
 	Log(Box<Self>, Box<Self>),
 	Abs(Box<Self>),
-	Factorial(Box<Expr>),
-	FuncCall(Box<Function>, Vec<Expr>),
+	Factorial(Box<Self>),
+	FuncCall(Box<Function>, Vec<Self>),
 	Primary(Box<Self>),
 	Literal(u128, i128),
 	VarRef(String),
 	EulersNumber,
 	Pi,
 	ImaginaryNumber,
-	Equals(Box<Expr>, Box<Expr>),
-	GreaterThan(Box<Expr>, Box<Expr>),
-	LessThan(Box<Expr>, Box<Expr>),
+	Equals(Box<Self>, Box<Self>),
+	GreaterThan(Box<Self>, Box<Self>),
+	LessThan(Box<Self>, Box<Self>),
 }
 
 impl ops::Add for Expr {
 	type Output = Expr;
 
 	fn add(self, rhs: Self) -> Self::Output {
-		let mut lhs_vals: (u128, i128) = parse_op_sides!(self, rhs, Expr::Add);
-		let mut rhs_vals: (u128, i128) = parse_op_sides!(rhs, self, Expr::Add);
+		let mut lhs_vals: (u128, i128) =
+			parse_side!(@left self, rhs, Expr::Add, (a, b -> return b - a));
+		let mut rhs_vals: (u128, i128) =
+			parse_side!(@right self, rhs, Expr::Add, (a, b -> return a - b));
 		normalise_shifter(&mut lhs_vals, &mut rhs_vals);
 
 		Self::Literal(lhs_vals.0 + rhs_vals.0, lhs_vals.1)
@@ -142,8 +202,10 @@ impl ops::Sub for Expr {
 	type Output = Expr;
 
 	fn sub(self, rhs: Self) -> Self::Output {
-		let mut lhs_vals: (u128, i128) = parse_op_sides!(self, rhs, Expr::Sub);
-		let mut rhs_vals: (u128, i128) = parse_op_sides!(rhs, self, Expr::Sub);
+		let mut lhs_vals: (u128, i128) =
+			parse_side!(@left self, rhs, Expr::Sub, (a, b -> return Expr::Unary(Box::new(b + a))));
+		let mut rhs_vals: (u128, i128) =
+			parse_side!(@right self, rhs, Expr::Sub, (a, b -> return a + b));
 		normalise_shifter(&mut lhs_vals, &mut rhs_vals);
 
 		Self::Literal(lhs_vals.0 + rhs_vals.0, lhs_vals.1)
@@ -154,8 +216,12 @@ impl ops::Mul for Expr {
 	type Output = Expr;
 
 	fn mul(self, rhs: Self) -> Self::Output {
-		let lhs_vals: (u128, i128) = parse_op_sides!(self, rhs, Expr::Mul);
-		let rhs_vals: (u128, i128) = parse_op_sides!(rhs, self, Expr::Mul);
+		let lhs_vals: (u128, i128) =
+			parse_side!(@left self, rhs, Expr::Mul, (a, b -> return Expr::Unary(Box::new(b * a))));
+		let rhs_vals: (u128, i128) =
+			parse_side!(@right self, rhs, Expr::Mul, (a, b -> return Expr::Unary(Box::new(b * a))));
+
+		// Add a check for overflow
 
 		Self::Literal(lhs_vals.0 * rhs_vals.0, lhs_vals.1 + rhs_vals.1)
 	}
@@ -165,8 +231,10 @@ impl ops::Div for Expr {
 	type Output = Expr;
 
 	fn div(self, rhs: Self) -> Self::Output {
-		let lhs_vals: (u128, i128) = parse_op_sides!(self, rhs, Expr::Div);
-		let rhs_vals: (u128, i128) = parse_op_sides!(rhs, self, Expr::Div);
+		let lhs_vals: (u128, i128) =
+			parse_side!(@left self, rhs, Expr::Div, (a, b -> return Expr::Unary(Box::new(b / a))));
+		let rhs_vals: (u128, i128) =
+			parse_side!(@right self, rhs, Expr::Mul, (a, b -> return Expr::Unary(Box::new(b * a))));
 
 		if lhs_vals.0 % rhs_vals.0 == 0 {
 			return Self::Literal(lhs_vals.0 / rhs_vals.0, lhs_vals.1 - rhs_vals.1);
@@ -206,32 +274,61 @@ impl ops::Div for Expr {
 
 impl Expr {
 	pub(crate) fn pow(self, rhs: Self) -> Expr {
-		let lhs_vals: (u128, i128) = parse_op_sides!(self, rhs, Expr::Power);
-		let rhs_vals: (u128, i128) = parse_op_sides!(rhs, self, Expr::Power);
+		let mut unary: bool = false;
+		let lhs_vals: (u128, i128) =
+			parse_side!(@left self, rhs, Expr::Power, (a, b -> unreachable!("{:?}, {:?}", a, b)));
+		let rhs_vals: (u128, i128) = parse_side!(@right self.clone(), rhs.clone(), Expr::Power, (a, b -> {
+			let Expr::Literal(val, shift) = b else {
+				return Expr::Power(Box::new(a), Box::new(Expr::Unary(Box::new(b))));
+			};
+			unary = true;
+			(val, shift)
+		}));
+
+		if rhs_vals.1 < 0 {
+			return Expr::Root(Box::new(rhs), Box::new(self));
+		}
 
 		// must turn into u32 as valuse higher than that would cause an overflow
-		let Ok(pow1) = rhs_vals.0.try_into() else {
+		let Ok(shift_num) = rhs_vals.1.try_into() else {
 			return Expr::Power(Box::new(self), Box::new(rhs));
 		};
+		let shift_num: u32 = u32::pow(10, shift_num);
 
-		let Ok(pow2) = rhs_vals.1.try_into() else {
-			return Expr::Power(Box::new(self), Box::new(rhs));
+		let val: u128;
+		let shifter: i128;
+		if unary {
+			let s: i128;
+			val = {
+				let expr: Expr = Expr::Literal(1, 0) / Expr::Literal(lhs_vals.0, 0).pow(rhs);
+				let Expr::Literal(val, shift) = expr else {
+					return expr;
+				};
+				s = shift;
+				val
+			};
+			shifter = lhs_vals.1 * -(rhs_vals.0 as i128) * shift_num as i128 + s;
+		} else {
+			let Ok(pow) = (rhs_vals.0 * shift_num as u128).try_into() else {
+				return Expr::Power(Box::new(self), Box::new(rhs));
+			};
+
+			val = lhs_vals.0.pow(pow);
+			shifter = lhs_vals.1.pow(pow);
 		};
-		let val: u128 = lhs_vals.0.pow(pow1).pow(pow2);
-		let shifter: i128 = lhs_vals.1.pow(pow1).pow(pow2);
 
 		Self::Literal(val, shifter)
 	}
 
-	pub fn reduce(self) -> Self {
-		match self {
-			Self::Add(lhs, rhs) => lhs.reduce() + rhs.reduce(),
-			Self::Sub(lhs, rhs) => lhs.reduce() - rhs.reduce(),
-			Self::Mul(lhs, rhs) => lhs.reduce() * rhs.reduce(),
-			Self::Div(lhs, rhs) => lhs.reduce() / rhs.reduce(),
-			Self::Power(lhs, rhs) => lhs.reduce().pow(rhs.reduce()),
-			Self::Unary(expr) => return Self::Unary(Box::new(expr.reduce())),
-			Self::FuncCall(_, _) => return self.reduce_function(),
+	pub fn reduce(self) -> ExprResult {
+		Ok(match self {
+			// Self::Add(lhs, rhs) => reduce_term!(lhs, rhs, Expr::Add, [a, b: a + b]),
+			Self::Sub(lhs, rhs) => lhs.reduce()? - rhs.reduce()?,
+			Self::Mul(lhs, rhs) => lhs.reduce()? * rhs.reduce()?,
+			Self::Div(lhs, rhs) => lhs.reduce()? / rhs.reduce()?,
+			Self::Power(lhs, rhs) => lhs.reduce()?.pow(rhs.reduce()?),
+			Self::Unary(expr) => Self::Unary(Box::new(expr.reduce()?)),
+			Self::FuncCall(_, _) => self.reduce_function()?,
 			// Self::Root(base, expr) => (),
 			// Self::Log(base, expr) => (),
 			// Self::Sine(expr) => (),
@@ -240,30 +337,29 @@ impl Expr {
 			// Self::ArcSine(expr) => (),
 			// Self::ArcCosine(expr) => (),
 			// Self::ArcTangent(expr) => (),
-			// Self::Abs(expr) => reduce!(Expr::Abs, expr)
-			// | Self::Factorial(expr)
-			// | Self::Primary(expr) => return reduce!(self, expr),
-
+			Self::Abs(expr) => Self::Abs(Box::new(expr.reduce()?)),
+			Self::Factorial(expr) => Self::Factorial(Box::new(expr.reduce()?)),
+			Self::Primary(expr) => Self::Primary(Box::new(expr.reduce()?)),
 			Self::Literal(_, _)
 			| Self::VarRef(_)
 			| Self::Pi
 			| Self::EulersNumber
-			| Self::ImaginaryNumber => return self,
+			| Self::ImaginaryNumber => self,
 			// true checks to be added
 			Self::Equals(lhs, rhs) => {
-				return Self::Equals(Box::new(lhs.reduce()), Box::new(rhs.reduce()));
+				Self::Equals(Box::new(lhs.reduce()?), Box::new(rhs.reduce()?))
 			},
 			Self::GreaterThan(lhs, rhs) => {
-				return Self::GreaterThan(Box::new(lhs.reduce()), Box::new(rhs.reduce()));
+				Self::GreaterThan(Box::new(lhs.reduce()?), Box::new(rhs.reduce()?))
 			},
 			Self::LessThan(lhs, rhs) => {
-				return Self::LessThan(Box::new(lhs.reduce()), Box::new(rhs.reduce()));
+				Self::LessThan(Box::new(lhs.reduce()?), Box::new(rhs.reduce()?))
 			},
 			_ => Self::ImaginaryNumber,
-		}
+		})
 	}
 
-	fn reduce_function(self) -> Self {
+	fn reduce_function(self) -> ExprResult {
 		let expand: bool;
 		unsafe {
 			expand = CONFIG.expand_functions;
@@ -278,17 +374,16 @@ impl Expr {
 		if !expand {
 			let mut reduced: Vec<Self> = Vec::new();
 			for expr in params {
-				reduced.push(expr.reduce());
+				reduced.push(expr.reduce()?);
 			}
-			return Self::FuncCall(func, reduced);
+			return Ok(Self::FuncCall(func, reduced));
 		}
 
-		let expr: Expr = func.equation.find_variables(&func.params, &params).unwrap();
+		let expr: Expr = func.equation.find_variables(&func.params, &params)?;
 		expr.reduce()
 	}
 
-	fn find_variables(self, param_names: &Vec<String>, params: &Vec<Expr>) -> Result<Expr, Error> {
-
+	fn find_variables(self, param_names: &Vec<String>, params: &Vec<Expr>) -> ExprResult {
 		Ok(match self {
 			Self::VarRef(ref name) => {
 				for index in 0..param_names.len() {
@@ -336,24 +431,30 @@ impl Expr {
 			),
 			Self::Sine(expr) => Self::Sine(Box::new(expr.find_variables(param_names, params)?)),
 			Self::Cosine(expr) => Self::Cosine(Box::new(expr.find_variables(param_names, params)?)),
-			Self::Tangent(expr) =>
-				Self::Tangent(Box::new(expr.find_variables(param_names, params)?)),
-			Self::ArcSine(expr) =>
-				Self::ArcSine(Box::new(expr.find_variables(param_names, params)?)),
-			Self::ArcCosine(expr) =>
-				Self::ArcCosine(Box::new(expr.find_variables(param_names, params)?)),
-			Self::ArcTangent(expr) =>
-				Self::ArcTangent(Box::new(expr.find_variables(param_names, params)?)),
-			Self::Factorial(expr) =>
-				Self::Factorial(Box::new(expr.find_variables(param_names, params)?)),
-			Self::Primary(expr) =>
-				Self::Primary(Box::new(expr.find_variables(param_names, params)?)),
+			Self::Tangent(expr) => {
+				Self::Tangent(Box::new(expr.find_variables(param_names, params)?))
+			},
+			Self::ArcSine(expr) => {
+				Self::ArcSine(Box::new(expr.find_variables(param_names, params)?))
+			},
+			Self::ArcCosine(expr) => {
+				Self::ArcCosine(Box::new(expr.find_variables(param_names, params)?))
+			},
+			Self::ArcTangent(expr) => {
+				Self::ArcTangent(Box::new(expr.find_variables(param_names, params)?))
+			},
+			Self::Factorial(expr) => {
+				Self::Factorial(Box::new(expr.find_variables(param_names, params)?))
+			},
+			Self::Primary(expr) => {
+				Self::Primary(Box::new(expr.find_variables(param_names, params)?))
+			},
 			Self::Pi | Self::EulersNumber | Self::ImaginaryNumber => self,
 			_ => return Err(Error::UnexpectedExpr(self)),
 		})
 	}
 
 	// fn reduce_equals_expr(self) -> Expr {
-		
+
 	// }
 }
