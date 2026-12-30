@@ -14,6 +14,7 @@ pub use crate::settings::{
 };
 
 use function::Function;
+use interpreter::parse_indentifier;
 use lexer::Lexer;
 use parser::Parser;
 use std::fmt::Display;
@@ -109,7 +110,7 @@ impl<'a> Interface<'a> {
 
 	pub fn interpret(&'a mut self, equation: &str) -> Result<Expr, Error> {
 		let expr = self.parse(equation)?;
-		expr.reduce()
+		Expr::reduce(expr)
 	}
 
 	pub fn parse(&'a mut self, equation: &str) -> Result<Expr, Error> {
@@ -128,9 +129,8 @@ impl<'a> Interface<'a> {
 		return self.lexer.tokenise(equation);
 	}
 
-	pub fn add_function(&mut self, name: String, params: Vec<String>, equation: Expr) {
-		self.remove_function(name.clone());
-
+	pub fn add_function(&mut self, name: &str, params: Vec<char>, equation: Expr) {
+		let name: (char, Option<usize>) = parse_indentifier(&name);
 		self.current = false;
 		self.functions.push(Function {
 			name,
@@ -143,7 +143,8 @@ impl<'a> Interface<'a> {
 		&self.functions
 	}
 
-	pub fn remove_function(&mut self, name: String) {
+	pub fn remove_function(&mut self, name: &str) {
+		let name: (char, Option<usize>) = parse_indentifier(&name);
 		for i in 0..self.functions.len() {
 			if self.functions[i].name == name {
 				self.functions.remove(i);

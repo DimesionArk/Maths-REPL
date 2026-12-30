@@ -6,8 +6,8 @@ use crate::lexer::Lexer;
 #[test]
 fn independents_test() {
 	let functions: &[Function; 1] = &[Function {
-		name: String::from("f"),
-		params: vec![String::from("a")],
+		name: ('f', None),
+		params: vec!['a'],
 		equation: ImaginaryNumber,
 	}];
 
@@ -26,11 +26,11 @@ fn independents_test() {
 		vec![
 			FuncCall(Box::new(functions[0].clone()), vec![Literal(2, 0)],),
 			Literal(1, 0),
-			VarRef(String::from("a")),
+			VarRef('a', None),
 			Pi,
 			EulersNumber,
 			ImaginaryNumber,
-			Primary(Box::new(Literal(1, 0))),
+			Literal(1, 0),
 			Unary(Box::new(Literal(4, 0)))
 		]
 	);
@@ -160,13 +160,7 @@ fn mul_shorthand() {
 
 	let expr: Expr = parser.parse_factor_rhs().unwrap();
 
-	assert_eq!(
-		expr,
-		Mul(
-			Box::new(Literal(3, 0)),
-			Box::new(Primary(Box::new(Literal(1, 0))))
-		)
-	);
+	assert_eq!(expr, Mul(Box::new(Literal(3, 0)), Box::new(Literal(1, 0))));
 
 	let equation: &str = "3sin(Pi)";
 	let tokens: Vec<Token> = lexer.tokenise(equation).unwrap();
@@ -213,7 +207,7 @@ fn primary_test() {
 	parser.tokens = tokens;
 	let expr: Expr = parser.parse_primary().unwrap();
 
-	assert_eq!(expr, Primary(Box::new(Literal(3, 0)),),);
+	assert_eq!(expr, Literal(3, 0));
 }
 
 #[test]
@@ -227,21 +221,14 @@ fn alt_mul_shorthand() {
 	parser.tokens = tokens;
 	let expr: Expr = parser.parse_primary().unwrap();
 
-	assert_eq!(
-		expr,
-		Mul(
-			Box::new(Primary(Box::new(Literal(3, 0)))),
-			Box::new(Literal(3, 0))
-		)
-	);
+	assert_eq!(expr, Mul(Box::new(Literal(3, 0)), Box::new(Literal(3, 0))));
 
 	let equation: &str = "sqrt(4)2";
 	let tokens: Vec<Token> = lexer.tokenise(equation).unwrap();
 
-	let mut paser: Parser = Parser::new();
-	// for some reason calling `parse_fuction` means no tokens are present,
-	// thus I have called `parse` to achieve the same result
-	let expr: Expr = paser.parse(tokens).unwrap();
+	let mut parser: Parser = Parser::new();
+	parser.tokens = tokens;
+	let expr: Expr = parser.parse_function().unwrap();
 
 	assert_eq!(
 		expr,
@@ -378,8 +365,8 @@ fn order_unary_exponent() {
 #[test]
 fn order_add_funcref() {
 	let functions: &[Function; 1] = &[Function {
-		name: "f".to_string(),
-		params: vec!["x".to_string()],
+		name: ('f', None),
+		params: vec!['x'],
 		equation: ImaginaryNumber,
 	}];
 
@@ -568,8 +555,8 @@ fn parse_function_errors() {
 #[test]
 fn parse_custom_function_errors() {
 	let func: Function = Function {
-		name: "f".to_string(),
-		params: vec!["x".to_string()],
+		name: ('f', None),
+		params: vec!['x'],
 		equation: Expr::ImaginaryNumber,
 	};
 
@@ -592,8 +579,8 @@ fn parse_custom_function_errors() {
 	assert_eq!(error, Error::MissingToken(Token::RBrace));
 
 	let func: Function = Function {
-		name: "f".to_string(),
-		params: vec!["x".to_string(), "y".to_string()],
+		name: ('f', None),
+		params: vec!['x', 'y'],
 		equation: Expr::ImaginaryNumber,
 	};
 
@@ -648,8 +635,8 @@ fn parse_primary_errors() {
 #[test]
 fn incomplete_expr_functions() {
 	let functions: &[Function; 1] = &[Function {
-		name: String::from("f"),
-		params: vec![String::from("a")],
+		name: ('f', None),
+		params: vec!['a'],
 		equation: ImaginaryNumber,
 	}];
 	let mut lexer = Lexer::new(functions);

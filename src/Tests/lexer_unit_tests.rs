@@ -112,17 +112,16 @@ fn predefined_func_var_test() {
 #[test]
 fn custom_func_test() {
 	let mut func: Function = Function {
-		name: "".to_string(),
-		params: vec!["x".to_string()],
+		name: ('a', None),
+		params: vec!['x'],
 		equation: Expr::ImaginaryNumber,
 	};
 	for letter in ('A'..='Z').chain('a'..'e').chain('f'..'i').chain('j'..'z') {
-		let name: String = letter.to_string();
-		func.name = name.clone();
+		func.name = (letter, None);
 		let functions: &[Function; 1] = &[func.clone()];
 		let tokens: Vec<Token> = {
 			let mut lexer = Lexer::new(functions);
-			lexer.tokenise(&name).unwrap()
+			lexer.tokenise(&letter.to_string()).unwrap()
 		};
 
 		assert_eq!(tokens, vec![FuncRef(func.clone())]);
@@ -137,19 +136,19 @@ fn custom_var_test() {
 		let mut lexer: Lexer = Lexer::new(funcs);
 		lexer.lex_alphabetic_token(&mut Buffer::from(var.as_str()));
 
-		assert_eq!(lexer.tokens.clone(), vec![VarRef(var.clone())]);
+		assert_eq!(lexer.tokens.clone(), vec![VarRef(letter, None)]);
 
 		lexer.tokens.clear();
 		let var: String = format!("{}1", letter);
 		lexer.lex_alphabetic_token(&mut Buffer::from(var.as_str()));
 
-		assert_eq!(lexer.tokens.clone(), vec![VarRef(var.clone())]);
+		assert_eq!(lexer.tokens.clone(), vec![VarRef(letter, Some(1))]);
 
 		lexer.tokens.clear();
-		let var = "a12".to_string();
+		let var = format!("{}12", letter);
 		lexer.lex_alphabetic_token(&mut Buffer::from(var.as_str()));
 
-		assert_eq!(lexer.tokens.clone(), vec![VarRef(var.clone())])
+		assert_eq!(lexer.tokens.clone(), vec![VarRef(letter, Some(12))])
 	}
 }
 

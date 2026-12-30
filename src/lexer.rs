@@ -28,7 +28,7 @@
 mod lexer_unit_tests;
 
 use super::{CONFIG, Error, Function};
-use crate::interpreter::produce_literal;
+use crate::interpreter::{parse_indentifier, produce_literal};
 
 use std::str::Chars;
 
@@ -57,7 +57,7 @@ pub enum Token {
 	Pi,
 	ImaginaryNumber,
 	Literal(u128, i128),
-	VarRef(String),
+	VarRef(char, Option<usize>),
 	Comma,
 	Equals,
 	LessThan,
@@ -189,11 +189,11 @@ impl<'a> Lexer<'a> {
 	/// # use maths_REPL::{Function, Token} ;
 	///
 	/// // Setup
-	/// let equation: &str = "1 + 1";
 	/// let functions: Vec<Function> = Vec::new();
-	/// let mut lexer = Lexer::new(&equation, &functions);
+	/// let mut lexer = Lexer::new(&functions);
 	///
-	/// lexer.tokenise();
+	/// let equation: &str = "1 + 1";
+	/// lexer.tokenise(equation);
 	///
 	/// assert_eq!(lexer.tokens, vec![Token::Literal(1.0), Token::Add, Token::Literal(1.0)]);
 	/// ```
@@ -283,9 +283,9 @@ impl<'a> Lexer<'a> {
 	/// followed by some numbers.
 	///
 	fn lex_alphabetic_token(&mut self, buffer: &mut Buffer) {
-		let mut buf = String::with_capacity(4);
-		// must be safe as it is a letter
+		let mut buf = String::with_capacity(6);
 		unsafe {
+			// must be safe as it is a letter
 			buf.push(buffer.next().unwrap_unchecked());
 		}
 
@@ -299,7 +299,7 @@ impl<'a> Lexer<'a> {
 			}
 
 			buf.push(*next);
-			buffer.next();
+			let _ = buffer.next();
 		}
 
 		let (token, end): (Option<Token>, usize) = Self::is_predef_func(&buf);
@@ -405,12 +405,14 @@ impl<'a> Lexer<'a> {
 
 	#[inline]
 	fn var_or_func(&self, ident: &str) -> Token {
+		let name: (char, Option<usize>) = parse_indentifier(ident);
 		for function in self.functions.iter() {
-			if ident == function.name {
+			if name == function.name {
 				return Token::FuncRef(function.clone());
 			}
 		}
-		Token::VarRef(ident.to_string())
+		let name: (char, Option<usize>) = parse_indentifier(ident);
+		Token::VarRef(name.0, name.1)
 	}
 
 	/// Called when a numeric character or '.' is found.

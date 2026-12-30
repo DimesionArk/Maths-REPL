@@ -3,8 +3,8 @@ use serde::{Deserialize, Serialize};
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Function {
-	pub name: String,
-	pub params: Vec<String>,
+	pub name: (char, Option<usize>),
+	pub params: Vec<char>,
 	pub equation: Expr,
 }
 

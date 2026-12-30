@@ -50,6 +50,7 @@
 #[cfg(test)]
 #[path = "Tests/parser_unit_tests.rs"]
 mod parser_unit_tests;
+
 use super::{Error, Expr, Function, Token};
 use crate::interpreter::ExprResult;
 
@@ -76,11 +77,14 @@ impl Parser {
 		}
 	}
 
-	/// the `parse()` method is what should be used when starting the parse.
+	/// the `parse` method is what should be used when starting the parse.
 	/// This method will build and return the correct expression if vailid.
 	///
 	/// [-] # Workings
-	/// Calls the `_parse()` method to build the AST from the tokens
+	/// Takes in a vector of tokens which will be iterated through in order
+	/// to construct the AST. It sets the value of local to 0(zero) so that
+	/// if a previous call was preformed the index will be correct.
+	/// After this the `_parse` method is called to build the AST from the tokens
 	///	vector, and then checks if there are any tokens left over that have
 	/// not beem looked over; if there are that means the equation has
 	/// incorrect syntax.
@@ -92,8 +96,8 @@ impl Parser {
 	/// let equation: &str = "3 + 2 * 4";
 	/// let tokens: Vec<Token> = interface.tokenise(equation).unwrap();
 	///
-	/// let mut parser: Parser = Parser::new(tokens);
-	/// let expr: Expr = parser.parse().unwrap();
+	/// let mut parser: Parser = Parser::new();
+	/// let expr: Expr = parser.parse(tokens).unwrap();
 	///
 	/// assert_eq!(
 	/// 	expr,
@@ -112,6 +116,9 @@ impl Parser {
 	///	complete set of checks and will return a viable expression if provided
 	/// or an error if the equation is invalid.
 	///
+	/// When called it should be given a vector of `Token`s, from this the AST will
+	/// be created.
+	///
 	/// It is the method exposed for use because of the above reasons.
 	///
 	/// [-] # Errors
@@ -124,6 +131,7 @@ impl Parser {
 	///
 	pub(crate) fn parse(&mut self, tokens: Vec<Token>) -> ExprResult {
 		self.tokens = tokens;
+		self.local = 0;
 		let expr: Expr = self._parse()?;
 
 		if self.local < self.tokens.len() {
@@ -209,7 +217,7 @@ impl Parser {
 
 		let expr: Expr = match token {
 			Token::Literal(val, shift) => Expr::Literal(*val, *shift),
-			Token::VarRef(value) => Expr::VarRef(value.clone()),
+			Token::VarRef(c, num) => Expr::VarRef(*c, *num),
 			Token::Pi => Expr::Pi,
 			Token::EulersNumber => Expr::EulersNumber,
 			Token::ImaginaryNumber => Expr::ImaginaryNumber,
@@ -240,7 +248,7 @@ impl Parser {
 			Token::Mul
 			| Token::Div
 			| Token::LBrace
-			| Token::VarRef(_)
+			| Token::VarRef(_, _)
 			| Token::EulersNumber
 			| Token::ImaginaryNumber
 			| Token::Pi => self.parse_factor_rhs(),
@@ -347,9 +355,8 @@ impl Parser {
 			));
 		}
 
-		let mut rhs: Expr;
-		match self.parse_independent() {
-			Ok(expr) => rhs = expr,
+		let mut rhs: Expr = match self.parse_independent() {
+			Ok(expr) => expr,
 			Err(Error::UnexpectedToken(token)) => return Err(Error::IncompleteExpression(token)),
 			Err(error) => return Err(error),
 		};
@@ -364,7 +371,7 @@ impl Parser {
 				| Token::Comma
 				| Token::LBrace
 				| Token::RBrace
-				| Token::VarRef(_)
+				| Token::VarRef(_, _)
 				| Token::EulersNumber
 				| Token::ImaginaryNumber
 				| Token::Pi => {
@@ -387,7 +394,7 @@ impl Parser {
 			lhs = self.exprs.pop().unwrap_unchecked();
 		};
 		let expr: Expr = match operator_token {
-			Token::Mul | Token::LBrace | Token::VarRef(_) => {
+			Token::Mul | Token::LBrace | Token::VarRef(_, _) => {
 				Expr::Mul(Box::new(lhs), Box::new(rhs))
 			},
 			Token::Div => Expr::Div(Box::new(lhs), Box::new(rhs)),
@@ -584,7 +591,7 @@ impl Parser {
 		Ok(match next {
 			Token::Literal(_, _)
 			| Token::ImaginaryNumber
-			| Token::VarRef(_)
+			| Token::VarRef(_, _)
 			| Token::Pi
 			| Token::EulersNumber => {
 				let expr: Expr = self.parse_independent()?;
@@ -636,7 +643,7 @@ impl Parser {
 		Ok(match next {
 			Token::Literal(_, _)
 			| Token::ImaginaryNumber
-			| Token::VarRef(_)
+			| Token::VarRef(_, _)
 			| Token::Pi
 			| Token::EulersNumber => {
 				let expr: Expr = self.parse_independent()?;
@@ -680,17 +687,17 @@ impl Parser {
 		}
 
 		let Some(next) = self.peek() else {
-			return Ok(Expr::Primary(Box::new(inside)));
+			return Ok(inside);
 		};
 
 		Ok(match next {
 			Token::Literal(_, _)
 			| Token::ImaginaryNumber
-			| Token::VarRef(_)
+			| Token::VarRef(_, _)
 			| Token::Pi
 			| Token::EulersNumber => {
 				let expr: Expr = self.parse_independent()?;
-				Expr::Mul(Box::new(Expr::Primary(Box::new(inside))), Box::new(expr))
+				Expr::Mul(Box::new(inside), Box::new(expr))
 			},
 			_ => inside,
 		})
